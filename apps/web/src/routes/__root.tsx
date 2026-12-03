@@ -8,9 +8,9 @@ import { AppHeader, AppNavDrawer } from "@/components/layout/app-nav";
 function AppLayout() {
   return (
     <NavShell storageKey="teamwise-nav-drawer">
-      <AppHeader />
+      <AppNavDrawer />
       <NavShellBody>
-        <AppNavDrawer />
+        <AppHeader />
         <NavShellMain>
           <Outlet />
         </NavShellMain>

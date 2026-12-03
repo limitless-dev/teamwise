@@ -36,10 +36,11 @@ function useNavShell(): NavShellContextValue {
 }
 
 /**
- * The DGA UI shell: a navigation header across the top and a navigation
- * drawer beside the page. It holds whether the drawer is open, which the
- * header's menu button and Ctrl or Cmd+B change. Beside the page the choice
- * is remembered; over it (narrow screens) the drawer starts closed.
+ * The DGA UI shell: the navigation drawer as a full-height column carrying
+ * the logo, and beside it the navigation header over the page. Together
+ * they read as one L-shaped frame. The shell holds whether the drawer is
+ * open, which the toggle buttons and Ctrl or Cmd+B change. Beside the page
+ * the choice is remembered; over it (narrow screens) the drawer starts closed.
  */
 function NavShell({
   defaultOpen = true,
@@ -111,7 +112,7 @@ function NavShell({
     <NavShellContext.Provider value={value}>
       <div
         data-slot="nav-shell"
-        className={cn("flex min-h-svh flex-col", className)}
+        className={cn("flex min-h-svh", className)}
         {...props}
       >
         {children}
@@ -120,12 +121,12 @@ function NavShell({
   );
 }
 
-/** The row under the header: the drawer, then the page. */
+/** The column beside the drawer: the header, then the page. */
 function NavShellBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="nav-shell-body"
-      className={cn("flex min-w-0 flex-1", className)}
+      className={cn("flex min-w-0 flex-1 flex-col", className)}
       {...props}
     />
   );
@@ -142,9 +143,11 @@ function NavShellMain({ className, ...props }: React.ComponentProps<"main">) {
 }
 
 /**
- * DGA navigation drawer: 256 wide with a line down its trailing edge. Beside
- * the page it sits under the header and slides shut; on a narrow screen it
- * opens over the page with `header` (the logo, usually) at its top.
+ * DGA navigation drawer: 256 wide and the full height of the window, with a
+ * line down its trailing edge and `header` (the logo, and the button that
+ * closes it) in a 72px band at its top. That band has no line under it, so
+ * the logo and the rows read as one column. On a narrow screen the same
+ * drawer opens over the page.
  */
 function NavDrawer({
   header,
@@ -152,7 +155,6 @@ function NavDrawer({
   className,
   children,
 }: {
-  /** Shown at the top of the drawer when it lies over the page. */
   header?: React.ReactNode;
   /** Names the navigation for assistive technology. */
   label?: string;
@@ -160,6 +162,22 @@ function NavDrawer({
   children: React.ReactNode;
 }) {
   const { open, setOpen, overlay } = useNavShell();
+
+  const inside = (
+    <>
+      {header ? (
+        <div
+          data-slot="nav-drawer-header"
+          className="flex h-18 shrink-0 items-center justify-between gap-2 ps-8 pe-4"
+        >
+          {header}
+        </div>
+      ) : null}
+      <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto">
+        {children}
+      </nav>
+    </>
+  );
 
   if (overlay) {
     return (
@@ -169,7 +187,7 @@ function NavDrawer({
           showCloseButton={false}
           data-slot="nav-drawer"
           className={cn(
-            "bg-sidebar text-sidebar-foreground max-w-[85vw] gap-0 p-0 shadow-2xl data-[side=left]:w-64",
+            "bg-sidebar text-sidebar-foreground max-w-[85vw] gap-0 overflow-hidden p-0 shadow-2xl data-[side=left]:w-64",
             className
           )}
         >
@@ -177,12 +195,7 @@ function NavDrawer({
             <SheetTitle>{label}</SheetTitle>
             <SheetDescription>The pages of this application.</SheetDescription>
           </SheetHeader>
-          {header ? (
-            <div className="bg-sidebar sticky top-0 z-10 flex h-18 shrink-0 items-center px-8">
-              {header}
-            </div>
-          ) : null}
-          <nav aria-label={label}>{children}</nav>
+          {inside}
         </SheetContent>
       </Sheet>
     );
@@ -194,14 +207,40 @@ function NavDrawer({
       data-state={open ? "open" : "closed"}
       inert={!open}
       className={cn(
-        "bg-sidebar text-sidebar-foreground sticky top-18 h-[calc(100svh-4.5rem)] w-64 shrink-0 overflow-hidden border-e transition-[width] duration-200 ease-out data-[state=closed]:w-0 data-[state=closed]:border-e-0",
+        "bg-sidebar text-sidebar-foreground sticky top-0 h-svh w-64 shrink-0 overflow-hidden border-e transition-[width] duration-200 ease-out data-[state=closed]:w-0 data-[state=closed]:border-e-0",
         className
       )}
     >
-      <nav aria-label={label} className="h-full w-64 overflow-y-auto">
-        {children}
-      </nav>
+      <div className="flex h-full w-64 flex-col">{inside}</div>
     </aside>
+  );
+}
+
+/**
+ * Opens or closes the drawer. Put one in the drawer's header to close it
+ * and one in the navigation header to bring it back.
+ */
+function NavDrawerToggle({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button">) {
+  const { open, toggle } = useNavShell();
+  return (
+    <button
+      type="button"
+      data-slot="nav-drawer-toggle"
+      aria-label={open ? "Hide navigation" : "Show navigation"}
+      aria-expanded={open}
+      className={cn(
+        "text-foreground hover:bg-accent active:bg-pressed focus-visible:focus-ring-inset grid size-10 shrink-0 place-items-center rounded-sm transition-colors outline-none [&_svg]:size-5",
+        className
+      )}
+      onClick={toggle}
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -209,7 +248,7 @@ function NavDrawerList({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       data-slot="nav-drawer-list"
-      className={cn("flex flex-col px-4 pt-4 pb-20", className)}
+      className={cn("flex flex-col px-4 pt-2 pb-20", className)}
       {...props}
     />
   );
@@ -369,6 +408,7 @@ export {
   NavShellBody,
   NavShellMain,
   NavDrawer,
+  NavDrawerToggle,
   NavDrawerList,
   NavDrawerItem,
   NavDrawerLabel,

@@ -3,14 +3,13 @@
 import type * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { MenuIcon } from "lucide-react";
 
-import { useNavShell } from "@teamwise/ui/components/nav-drawer";
 import { cn } from "@teamwise/ui/lib/utils";
 
 /**
- * DGA navigation header: 72 high, the logo and menu at the start and the
- * actions at the end, with a line under it.
+ * DGA navigation header: 72 high, the menu at the start and the actions at
+ * the end, with a line under it. Beside an open drawer the logo lives in
+ * the drawer's own header; show it here only while the drawer is shut.
  */
 function NavHeader({
   divider = true,
@@ -21,7 +20,7 @@ function NavHeader({
     <header
       data-slot="nav-header"
       className={cn(
-        "bg-sidebar text-sidebar-foreground sticky top-0 z-30 flex h-18 shrink-0 items-center justify-between gap-4 px-8 max-sm:px-4",
+        "bg-sidebar text-sidebar-foreground sticky top-0 z-30 flex h-18 shrink-0 items-center justify-between gap-4 px-4",
         divider && "border-b",
         className
       )}
@@ -30,40 +29,14 @@ function NavHeader({
   );
 }
 
-/** The start of the header: menu button, logo, then any menu items. */
+/** The start of the header: the logo when it is shown, then the menu items. */
 function NavHeaderStart({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="nav-header-start"
-      className={cn("flex min-w-0 flex-1 items-center gap-4", className)}
+      className={cn("flex min-w-0 flex-1 items-center gap-2", className)}
       {...props}
     />
-  );
-}
-
-/** Opens and closes the navigation drawer. */
-function NavHeaderMenuButton({
-  className,
-  ...props
-}: Omit<React.ComponentProps<"button">, "children">) {
-  const { open, toggle } = useNavShell();
-  return (
-    <button
-      type="button"
-      data-slot="nav-header-menu-button"
-      aria-label={open ? "Hide navigation" : "Show navigation"}
-      aria-expanded={open}
-      className={cn(
-        "group/menu-button -ms-2 flex h-18 shrink-0 items-center outline-none",
-        className
-      )}
-      onClick={toggle}
-      {...props}
-    >
-      <span className="text-foreground group-hover/menu-button:bg-accent group-active/menu-button:bg-pressed group-focus-visible/menu-button:focus-ring-inset grid size-10 place-items-center rounded-sm transition-colors">
-        <MenuIcon aria-hidden className="size-6" />
-      </span>
-    </button>
   );
 }
 
@@ -148,7 +121,6 @@ function NavHeaderAction({
 export {
   NavHeader,
   NavHeaderStart,
-  NavHeaderMenuButton,
   NavHeaderLogo,
   NavHeaderItems,
   NavHeaderItem,
