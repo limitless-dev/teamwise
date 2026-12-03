@@ -1,0 +1,29 @@
+{
+  "name": "@teamwise/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod schemas and types shared by the backend and the web app: the single definition of the HTTP API.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@teamwise/typescript-config": "workspace:*",
+    "typescript": "~6.0.3",
+    "vitest": "4.1.11"
+  }
+}

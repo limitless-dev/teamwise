@@ -1,0 +1,505 @@
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+@import "@fontsource/roboto-mono/400.css";
+@import "@fontsource/roboto-mono/500.css";
+@import "@fontsource/roboto-mono/700.css";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./dga-palette.css";
+@source "../**/*.{ts,tsx}";
+@config "../../tailwind.config.ts";
+
+@custom-variant dark (&:is(.dark *));
+
+@custom-variant fixed (&:is(.layout-fixed *));
+
+/*
+ * Semantic tokens, following the DGA (Platforms Code) design system. Each
+ * names the DGA token it stands for. Where the dark value differs from DGA's
+ * own dark theme, the comment says why.
+ */
+:root {
+  --header-height: calc(var(--spacing) * 16);
+
+  /* Surfaces: background-body, background-card, background-menu. */
+  --background: var(--dga-neutral-50);
+  --foreground: var(--dga-black); /* text-default */
+  --card: var(--dga-white);
+  --card-foreground: var(--foreground);
+  --popover: var(--dga-white);
+  --popover-foreground: var(--foreground);
+
+  /* Text: text-display, text-primary-paragraph, text-secondary-paragraph. */
+  --heading: var(--dga-neutral-800);
+  --paragraph: var(--dga-neutral-700);
+  --muted-foreground: var(--dga-neutral-500);
+
+  /* Primary button: button-background-primary-*. */
+  --primary: var(--dga-sa-600);
+  --primary-hover: var(--dga-sa-700);
+  --primary-pressed: var(--dga-sa-900);
+  --primary-foreground: var(--dga-white);
+  --primary-subtle: var(--dga-sa-50); /* background-primary-50 */
+
+  /* Neutral fills: button-background-neutral-*. */
+  --secondary: var(--dga-neutral-100);
+  --secondary-hover: var(--dga-neutral-200);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--dga-neutral-100);
+  --accent: var(--dga-neutral-100); /* hovered */
+  --accent-foreground: var(--foreground);
+  --pressed: var(--dga-neutral-200); /* pressed and selected */
+
+  /* Links: link-primary-*. */
+  --link: var(--dga-sa-600);
+  --link-hover: var(--dga-sa-400);
+
+  /* Borders: border-neutral-primary; form-field-border-*; border-black. */
+  --border: var(--dga-neutral-300);
+  --input: var(--dga-neutral-400);
+  --input-hover: var(--dga-neutral-700);
+  --input-focus: var(--dga-neutral-950);
+  --ring: var(--dga-black);
+  --ring-gap: var(--dga-white); /* border-white */
+
+  /* Disabled: background-disabled, text-default-disabled. */
+  --disabled: var(--dga-neutral-200);
+  --disabled-foreground: var(--dga-neutral-400);
+
+  /*
+   * Statuses. The plain token is the text and icon colour (text-*), -solid
+   * the filled background (background-*), -subtle and -border the light
+   * tag and alert pair (tag-background-*-light, tag-border-*-light), and
+   * -strong the text on that pair (tag-text-*).
+   */
+  --destructive: var(--dga-red-700);
+  --destructive-solid: var(--dga-red-600);
+  --destructive-solid-hover: var(--dga-red-700);
+  --destructive-solid-pressed: var(--dga-red-900);
+  --destructive-subtle: var(--dga-red-50);
+  --destructive-border: var(--dga-red-200);
+  --destructive-strong: var(--dga-red-800);
+  --success: var(--dga-green-700);
+  --success-solid: var(--dga-green-600);
+  --success-subtle: var(--dga-green-50);
+  --success-border: var(--dga-green-200);
+  --success-strong: var(--dga-green-800);
+  --warning: var(--dga-yellow-700);
+  --warning-solid: var(--dga-yellow-600);
+  --warning-subtle: var(--dga-yellow-50);
+  --warning-border: var(--dga-yellow-200);
+  --warning-strong: var(--dga-yellow-800);
+  --info: var(--dga-blue-700);
+  --info-solid: var(--dga-blue-600);
+  --info-subtle: var(--dga-blue-50);
+  --info-border: var(--dga-blue-200);
+  --info-strong: var(--dga-blue-800);
+  --tertiary: var(--dga-lavender-500);
+  --tertiary-subtle: var(--dga-lavender-50);
+  --tertiary-border: var(--dga-lavender-200);
+
+  /* Neutral tags: tag-background-neutral-light, tag-text-neutral, and the
+     outlined tag's tag-border-neutral. */
+  --tag: var(--dga-neutral-50);
+  --tag-foreground: var(--dga-neutral-800);
+  --tag-border: var(--dga-neutral-200);
+  --tag-outline: var(--dga-neutral-600);
+
+  /* Filled status tags (tag-background-*): the same in both themes, with
+     white text. */
+  --neutral-inverted: var(--dga-neutral-600);
+  --info-inverted: var(--dga-blue-600);
+  --success-inverted: var(--dga-green-700);
+  --warning-inverted: var(--dga-yellow-700);
+  --destructive-inverted: var(--dga-red-600);
+
+  /* Tables: table-background-header, table-text-head, and the row hover. */
+  --table-header: var(--dga-neutral-100);
+  --table-header-foreground: var(--dga-neutral-700);
+  --table-row-hover: var(--dga-neutral-100);
+
+  /* Tooltip (the inverted one): tooltip-background-dark, text-*-dark. */
+  --tooltip: var(--dga-neutral-800);
+  --tooltip-foreground: var(--dga-neutral-50);
+
+  /* Behind a dialog: the modal's backdrop. */
+  --overlay: rgb(0 0 0 / 0.47);
+
+  /* Side navigation: the drawer's nav rows. */
+  --sidebar: var(--dga-white);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--dga-sa-600);
+  --sidebar-primary-foreground: var(--dga-white);
+  --sidebar-accent: var(--dga-neutral-100);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-pressed: var(--dga-neutral-200);
+  --sidebar-indicator: var(--dga-neutral-400);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  /* DGA's categorical chart series, in the order its library lists them. */
+  --chart-1: var(--dga-yellow-400);
+  --chart-2: var(--dga-blue-400);
+  --chart-3: var(--dga-sa-300);
+  --chart-4: var(--dga-red-400);
+  --chart-5: var(--dga-gold-400);
+
+  --surface: var(--dga-neutral-25);
+  --surface-foreground: var(--foreground);
+  --code: var(--dga-neutral-100);
+  --code-foreground: var(--foreground);
+  --code-highlight: var(--dga-neutral-200);
+  --code-number: var(--dga-neutral-500);
+  --selection: var(--dga-sa-600);
+  --selection-foreground: var(--dga-white);
+}
+
+.dark {
+  --background: var(--dga-neutral-900);
+  --foreground: var(--dga-white);
+  --card: var(--dga-neutral-800);
+  --popover: var(--dga-neutral-800);
+
+  --heading: var(--dga-neutral-50);
+  --paragraph: var(--dga-neutral-100);
+  /* DGA's dark value is neutral-200, too close to white to read as secondary. */
+  --muted-foreground: var(--dga-neutral-400);
+
+  --primary-subtle: color-mix(in srgb, var(--dga-sa-600) 20%, transparent);
+
+  /* One step lighter than DGA's, whose fills equal the card behind them. */
+  --secondary: var(--dga-neutral-700);
+  --secondary-hover: var(--dga-neutral-600);
+  --muted: var(--dga-neutral-700);
+  --accent: var(--dga-neutral-700);
+  --pressed: var(--dga-neutral-600);
+
+  /* The 600 green is too dark for text on these surfaces. */
+  --link: var(--dga-sa-400);
+  --link-hover: var(--dga-sa-300);
+
+  --border: var(--dga-neutral-700);
+  --input: var(--dga-neutral-500);
+  --input-hover: var(--dga-neutral-200);
+  --input-focus: var(--dga-neutral-25);
+  --ring: var(--dga-white);
+  --ring-gap: var(--dga-black);
+
+  --disabled: var(--dga-neutral-700);
+  --disabled-foreground: var(--dga-neutral-500);
+
+  /* As DGA's dark notifications: 300 text on a 20% tint of the solid. */
+  --destructive: var(--dga-red-300);
+  --destructive-strong: var(--dga-red-300);
+  --destructive-subtle: color-mix(in srgb, var(--dga-red-600) 20%, transparent);
+  --destructive-border: color-mix(in srgb, var(--dga-red-400) 40%, transparent);
+  --success: var(--dga-green-300);
+  --success-strong: var(--dga-green-300);
+  --success-subtle: color-mix(in srgb, var(--dga-green-600) 20%, transparent);
+  --success-border: color-mix(in srgb, var(--dga-green-400) 40%, transparent);
+  --warning: var(--dga-yellow-300);
+  --warning-strong: var(--dga-yellow-300);
+  --warning-subtle: color-mix(in srgb, var(--dga-yellow-600) 20%, transparent);
+  --warning-border: color-mix(in srgb, var(--dga-yellow-400) 40%, transparent);
+  --info: var(--dga-blue-300);
+  --info-strong: var(--dga-blue-300);
+  --info-subtle: color-mix(in srgb, var(--dga-blue-600) 20%, transparent);
+  --info-border: color-mix(in srgb, var(--dga-blue-400) 40%, transparent);
+  --tertiary: var(--dga-lavender-300);
+  --tertiary-subtle: color-mix(
+    in srgb,
+    var(--dga-lavender-500) 20%,
+    transparent
+  );
+  --tertiary-border: color-mix(
+    in srgb,
+    var(--dga-lavender-400) 40%,
+    transparent
+  );
+
+  /* A step lighter than DGA's, whose neutral tag equals the card behind it. */
+  --tag: var(--dga-neutral-700);
+  --tag-foreground: var(--dga-neutral-100);
+  --tag-border: var(--dga-neutral-600);
+  --tag-outline: var(--dga-neutral-300);
+
+  --table-header: var(--dga-neutral-900);
+  --table-header-foreground: var(--dga-neutral-300);
+  --table-row-hover: var(--dga-neutral-700);
+
+  --tooltip: var(--dga-white);
+  --tooltip-foreground: var(--dga-neutral-800);
+
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --sidebar: var(--dga-neutral-950);
+  --sidebar-primary: var(--dga-sa-400);
+  --sidebar-accent: var(--dga-neutral-800);
+  --sidebar-pressed: var(--dga-neutral-700);
+  --sidebar-indicator: var(--dga-neutral-500);
+
+  --surface: var(--dga-neutral-950);
+  --code: var(--dga-neutral-900);
+  --code-highlight: var(--dga-neutral-700);
+  --code-number: var(--dga-neutral-400);
+}
+
+@theme inline {
+  --breakpoint-3xl: 1600px;
+  --breakpoint-4xl: 2000px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-heading: var(--heading);
+  --color-paragraph: var(--paragraph);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-pressed: var(--pressed);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-hover: var(--input-hover);
+  --color-input-focus: var(--input-focus);
+  --color-ring: var(--ring);
+  --color-disabled: var(--disabled);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-destructive-solid-hover: var(--destructive-solid-hover);
+  --color-destructive-solid-pressed: var(--destructive-solid-pressed);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-destructive-border: var(--destructive-border);
+  --color-destructive-strong: var(--destructive-strong);
+  --color-success: var(--success);
+  --color-success-solid: var(--success-solid);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-solid: var(--warning-solid);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-warning-strong: var(--warning-strong);
+  --color-info: var(--info);
+  --color-info-solid: var(--info-solid);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+  --color-info-strong: var(--info-strong);
+  --color-tertiary: var(--tertiary);
+  --color-tertiary-subtle: var(--tertiary-subtle);
+  --color-tertiary-border: var(--tertiary-border);
+  --color-tag: var(--tag);
+  --color-tag-foreground: var(--tag-foreground);
+  --color-tag-border: var(--tag-border);
+  --color-tag-outline: var(--tag-outline);
+  --color-neutral-inverted: var(--neutral-inverted);
+  --color-info-inverted: var(--info-inverted);
+  --color-success-inverted: var(--success-inverted);
+  --color-warning-inverted: var(--warning-inverted);
+  --color-destructive-inverted: var(--destructive-inverted);
+  --color-table-header: var(--table-header);
+  --color-table-header-foreground: var(--table-header-foreground);
+  --color-table-row-hover: var(--table-row-hover);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-overlay: var(--overlay);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-pressed: var(--sidebar-pressed);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+  --color-code-number: var(--code-number);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  ::selection {
+    @apply bg-selection text-selection-foreground;
+  }
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* DGA's focus indicator: a 2px ring in border-black, clear of the control. */
+  :focus-visible {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+
+  @supports (font: -apple-system-body) and (-webkit-appearance: none) {
+    [data-wrapper] {
+      @apply min-[1800px]:border-t;
+    }
+  }
+
+  a:active,
+  button:active {
+    @apply opacity-60 md:opacity-100;
+  }
+}
+
+/*
+ * The focus ring as utilities, for controls that switch the browser outline
+ * off. `focus-ring` sits outside the control with a 2px gap (checkbox,
+ * switch); `focus-ring-inset` replaces the control's own edge (outline and
+ * subtle buttons, tabs, navigation rows); `focus-ring-filled` is the inset
+ * ring with a 1px light line inside it, for buttons with a solid fill.
+ */
+@utility focus-ring {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@utility focus-ring-inset {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@utility focus-ring-filled {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--ring-gap);
+}
+
+/*
+ * DGA's skeleton fill: neutral-200, -300 and -400 at 20%, left to right, and
+ * the same reversed. Sliding between the two halves gives its Start and End
+ * frames.
+ */
+@utility skeleton-shimmer {
+  --skeleton-from: color-mix(in srgb, var(--dga-neutral-200) 20%, transparent);
+  --skeleton-via: color-mix(in srgb, var(--dga-neutral-300) 20%, transparent);
+  --skeleton-to: color-mix(in srgb, var(--dga-neutral-400) 20%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    var(--skeleton-from),
+    var(--skeleton-via),
+    var(--skeleton-to),
+    var(--skeleton-via),
+    var(--skeleton-from)
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 2s ease-in-out infinite alternate;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@layer components {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@theme {
+  /* font-family-text. IBM Plex Sans Arabic carries the Latin glyphs too. */
+  --font-sans:
+    "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, -apple-system,
+    "Segoe UI", "Noto Sans Arabic", sans-serif;
+  /* DGA sets code in Roboto Mono. */
+  --font-mono:
+    "Roboto Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  /*
+   * DGA's type scale (desktop), where it differs from Tailwind's: Text 2xs
+   * 10/14, Text xs 12/18, Text xl 20/30, Display sm 30/38, Display md 36/44,
+   * Display lg 48/60, Display xl 60/72, Display 2xl 72/90. Display md and
+   * larger are tracked -2%. DGA also defines smaller tablet and mobile
+   * scales; teamwise is a desktop tool and keeps the one scale.
+   */
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: calc(14 / 10);
+  --text-xs--line-height: calc(18 / 12);
+  --text-xl--line-height: calc(30 / 20);
+  --text-3xl--line-height: calc(38 / 30);
+  --text-4xl--line-height: calc(44 / 36);
+  --text-4xl--letter-spacing: -0.02em;
+  --text-5xl--line-height: calc(60 / 48);
+  --text-5xl--letter-spacing: -0.02em;
+  --text-6xl--line-height: calc(72 / 60);
+  --text-6xl--letter-spacing: -0.02em;
+  --text-7xl--line-height: calc(90 / 72);
+  --text-7xl--letter-spacing: -0.02em;
+
+  /* radius-xs, -sm, -md, -lg, -xl. */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* shadow-xs to shadow-3xl. */
+  --shadow-xs: 0px 1px 2px 0px rgb(16 24 40 / 0.05);
+  --shadow-sm:
+    0px 1px 2px 0px rgb(16 24 40 / 0.06), 0px 1px 3px 0px rgb(16 24 40 / 0.1);
+  --shadow-md:
+    0px 2px 4px -2px rgb(16 24 40 / 0.06), 0px 4px 8px -2px rgb(16 24 40 / 0.1);
+  --shadow-lg:
+    0px 4px 6px -2px rgb(16 24 40 / 0.03),
+    0px 12px 16px -4px rgb(16 24 40 / 0.08);
+  --shadow-xl:
+    0px 8px 8px -4px rgb(16 24 40 / 0.03),
+    0px 20px 24px -4px rgb(16 24 40 / 0.08);
+  --shadow-2xl: 0px 24px 48px -12px rgb(16 24 40 / 0.18);
+  --shadow-3xl: 0px 32px 64px -12px rgb(16 24 40 / 0.14);
+
+  /* Motion. --ease-brand is the house curve (entrances, exits, hovers);
+     --ease-move is for elements moving/morphing on screen;
+     --ease-drawer is the iOS-like curve for sheets and drawers. */
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}

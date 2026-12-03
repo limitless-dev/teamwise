@@ -1,0 +1,327 @@
+import {
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
+
+import type {
+  JiraSource,
+  JiraSourceData,
+  ProjectData,
+  ProjectDetail,
+  ProjectSummary,
+  Repository,
+  RepositoryData,
+  RepositoryFlowData,
+  RepositoryUpdate,
+  Team,
+  TeamData,
+} from "@teamwise/contracts";
+
+import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
+import { IntegrationError } from "../../integrations/http/integration-error";
+import { JiraClient } from "../../integrations/jira/jira.client";
+import { PrismaService } from "../../shared/prisma/prisma.service";
+import { SettingsService } from "../settings/settings.service";
+import {
+  projectDetailInclude,
+  repositoryInclude,
+  toJiraSource,
+  toProjectDetail,
+  toRepository,
+  toTeam,
+} from "./project.mapper";
+
+/**
+ * Raised when Jira or GitLab could not confirm that something exists. The
+ * web app offers to save it anyway (`allowUnverified`), which matters while
+ * the systems are unreachable.
+ */
+function unverified(what: string, error: IntegrationError) {
+  return new UnprocessableEntityException({
+    statusCode: 422,
+    code:
+      error.kind === "not_found" ? "not_found_remotely" : "could_not_verify",
+    message:
+      error.kind === "not_found"
+        ? `${what} was not found, or your account cannot see it.`
+        : `${what} could not be checked: ${error.message}`,
+  });
+}
+
+@Injectable()
+export class ProjectsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jira: JiraClient,
+    private readonly gitlab: GitlabClient,
+    private readonly settings: SettingsService
+  ) {}
+
+  // ── Projects ──────────────────────────────────────────────────────────────
+
+  async list(): Promise<ProjectSummary[]> {
+    const rows = await this.prisma.project.findMany({
+      include: {
+        _count: {
+          select: { teams: true, jiraSources: true, repositories: true },
+        },
+      },
+      orderBy: { name: "asc" },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      counts: row._count,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  async get(id: string): Promise<ProjectDetail> {
+    const row = await this.prisma.project.findUnique({
+      where: { id },
+      include: projectDetailInclude,
+    });
+    if (!row) throw new NotFoundException("That Project no longer exists.");
+    return toProjectDetail(row);
+  }
+
+  async create(data: ProjectData): Promise<ProjectDetail> {
+    const row = await this.prisma.project.create({
+      data,
+      include: projectDetailInclude,
+    });
+    return toProjectDetail(row);
+  }
+
+  async update(id: string, data: ProjectData): Promise<ProjectDetail> {
+    const row = await this.prisma.project.update({
+      where: { id },
+      data,
+      include: projectDetailInclude,
+    });
+    return toProjectDetail(row);
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.prisma.project.delete({ where: { id } });
+  }
+
+  // ── Teams ─────────────────────────────────────────────────────────────────
+
+  async createTeam(projectId: string, data: TeamData): Promise<Team> {
+    await this.assertProject(projectId);
+    const row = await this.prisma.team.create({
+      data: {
+        projectId,
+        name: data.name,
+        members: { create: data.memberIds.map((memberId) => ({ memberId })) },
+      },
+      include: { members: true },
+    });
+    return toTeam(row);
+  }
+
+  async updateTeam(teamId: string, data: TeamData): Promise<Team> {
+    const row = await this.prisma.team.update({
+      where: { id: teamId },
+      data: {
+        name: data.name,
+        members: {
+          deleteMany: {},
+          create: data.memberIds.map((memberId) => ({ memberId })),
+        },
+      },
+      include: { members: true },
+    });
+    return toTeam(row);
+  }
+
+  async removeTeam(teamId: string): Promise<void> {
+    await this.prisma.team.delete({ where: { id: teamId } });
+  }
+
+  // ── Jira Sources ──────────────────────────────────────────────────────────
+
+  async addJiraSource(
+    projectId: string,
+    data: JiraSourceData
+  ): Promise<JiraSource> {
+    await this.assertProject(projectId);
+    const externalId =
+      data.kind === "PROJECT" ? data.externalId.toUpperCase() : data.externalId;
+
+    let name = externalId;
+    let verifiedAt: Date | null = null;
+    try {
+      const response =
+        data.kind === "PROJECT"
+          ? await this.jira.getProject(externalId)
+          : await this.jira.getBoard(externalId);
+      name = response.data.name;
+      verifiedAt = new Date();
+    } catch (error) {
+      if (!(error instanceof IntegrationError)) throw error;
+      if (!data.allowUnverified) {
+        throw unverified(
+          data.kind === "PROJECT"
+            ? `Jira project "${externalId}"`
+            : `Jira board ${externalId}`,
+          error
+        );
+      }
+    }
+
+    const row = await this.prisma.jiraSource.create({
+      data: { projectId, kind: data.kind, externalId, name, verifiedAt },
+    });
+    return toJiraSource(row);
+  }
+
+  async removeJiraSource(id: string): Promise<void> {
+    await this.prisma.jiraSource.delete({ where: { id } });
+  }
+
+  // ── Repositories ──────────────────────────────────────────────────────────
+
+  async addRepository(
+    projectId: string,
+    data: RepositoryData
+  ): Promise<Repository> {
+    await this.assertProject(projectId);
+    const gitlabPath = data.gitlabPath.replace(/^\/+|\/+$/g, "");
+
+    let remote: {
+      gitlabProjectId: number;
+      gitlabPath: string;
+      name: string;
+      webUrl: string;
+      defaultBranch: string | null;
+      verifiedAt: Date;
+    } | null = null;
+    try {
+      const { data: project } = await this.gitlab.getProject(gitlabPath);
+      remote = {
+        gitlabProjectId: project.id,
+        // GitLab's own spelling of the path (it matches case-insensitively).
+        gitlabPath: project.path_with_namespace,
+        name: project.name,
+        webUrl: project.web_url,
+        defaultBranch: project.default_branch ?? null,
+        verifiedAt: new Date(),
+      };
+    } catch (error) {
+      if (!(error instanceof IntegrationError)) throw error;
+      if (!data.allowUnverified) {
+        throw unverified(`GitLab repository "${gitlabPath}"`, error);
+      }
+    }
+
+    const coverageBranch =
+      data.coverageBranch ?? (await this.settings.get()).defaultCoverageBranch;
+
+    const row = await this.prisma.repository.create({
+      data: {
+        projectId,
+        coverageBranch,
+        ...(remote ?? {
+          gitlabPath,
+          name: gitlabPath.split("/").at(-1) ?? gitlabPath,
+        }),
+      },
+      include: repositoryInclude,
+    });
+    return toRepository(row);
+  }
+
+  async updateRepository(
+    id: string,
+    data: RepositoryUpdate
+  ): Promise<Repository> {
+    const row = await this.prisma.repository.update({
+      where: { id },
+      data,
+      include: repositoryInclude,
+    });
+    return toRepository(row);
+  }
+
+  async removeRepository(id: string): Promise<void> {
+    await this.prisma.repository.delete({ where: { id } });
+  }
+
+  /**
+   * Replaces a Repository's Environments and Promotion Paths in one step.
+   * An Environment that keeps its name keeps its identity, so history
+   * recorded against it later survives an edit of its branch or order.
+   */
+  async replaceFlow(
+    repositoryId: string,
+    flow: RepositoryFlowData
+  ): Promise<Repository> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      const repository = await tx.repository.findUnique({
+        where: { id: repositoryId },
+        include: { environments: true },
+      });
+      if (!repository) {
+        throw new NotFoundException("That Repository no longer exists.");
+      }
+
+      const existingByName = new Map(
+        repository.environments.map((e) => [e.name.toLowerCase(), e])
+      );
+      const keptNames = new Set(
+        flow.environments.map((e) => e.name.toLowerCase())
+      );
+
+      // Paths are rebuilt from scratch; removed Environments go with them.
+      await tx.promotionPath.deleteMany({ where: { repositoryId } });
+      await tx.environment.deleteMany({
+        where: {
+          repositoryId,
+          id: {
+            in: repository.environments
+              .filter((e) => !keptNames.has(e.name.toLowerCase()))
+              .map((e) => e.id),
+          },
+        },
+      });
+
+      const idByName = new Map<string, string>();
+      for (const [position, environment] of flow.environments.entries()) {
+        const existing = existingByName.get(environment.name.toLowerCase());
+        const saved = existing
+          ? await tx.environment.update({
+              where: { id: existing.id },
+              data: { ...environment, position },
+            })
+          : await tx.environment.create({
+              data: { ...environment, position, repositoryId },
+            });
+        idByName.set(environment.name.toLowerCase(), saved.id);
+      }
+
+      await tx.promotionPath.createMany({
+        data: flow.promotionPaths.map((path) => ({
+          repositoryId,
+          sourceEnvironmentId: idByName.get(path.source.toLowerCase())!,
+          targetEnvironmentId: idByName.get(path.target.toLowerCase())!,
+        })),
+      });
+
+      return tx.repository.findUniqueOrThrow({
+        where: { id: repositoryId },
+        include: repositoryInclude,
+      });
+    });
+    return toRepository(row);
+  }
+
+  private async assertProject(id: string): Promise<void> {
+    const exists = await this.prisma.project.count({ where: { id } });
+    if (!exists) throw new NotFoundException("That Project no longer exists.");
+  }
+}

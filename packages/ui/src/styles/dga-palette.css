@@ -1,0 +1,123 @@
+/*
+ * The DGA (Platforms Code) primitive palette. Screens and components never
+ * use these directly: they use the semantic tokens in globals.css, which
+ * point here. The values are the Figma library's. DGA's published web
+ * package (@platformscode/core) differs from Figma by one unit in a channel
+ * on some neutral and status steps; where they differ, Figma wins.
+ */
+:root {
+  --dga-white: #ffffff;
+  --dga-black: #161616;
+
+  /* Neutral */
+  --dga-neutral-25: #fcfcfd;
+  --dga-neutral-50: #f9fafb;
+  --dga-neutral-100: #f3f4f6;
+  --dga-neutral-200: #e5e7eb;
+  --dga-neutral-300: #d2d6db;
+  --dga-neutral-400: #9da4ae;
+  --dga-neutral-500: #6c737f;
+  --dga-neutral-600: #4d5761;
+  --dga-neutral-700: #384250;
+  --dga-neutral-800: #1f2a37;
+  --dga-neutral-900: #111927;
+  --dga-neutral-950: #0d121c;
+
+  /* Primary: SA flag green */
+  --dga-sa-25: #f7fdf9;
+  --dga-sa-50: #f3fcf6;
+  --dga-sa-100: #dff6e7;
+  --dga-sa-200: #b8eacb;
+  --dga-sa-300: #88d8ad;
+  --dga-sa-400: #54c08a;
+  --dga-sa-500: #25935f;
+  --dga-sa-600: #1b8354;
+  --dga-sa-700: #166a45;
+  --dga-sa-800: #14573a;
+  --dga-sa-900: #104631;
+  --dga-sa-950: #092a1e;
+
+  /* Secondary: gold */
+  --dga-gold-25: #fffef7;
+  --dga-gold-50: #fffef2;
+  --dga-gold-100: #fffce6;
+  --dga-gold-200: #fcf3bd;
+  --dga-gold-300: #fae996;
+  --dga-gold-400: #f7d54d;
+  --dga-gold-500: #f5bd02;
+  --dga-gold-600: #dba102;
+  --dga-gold-700: #b87b02;
+  --dga-gold-800: #945c01;
+  --dga-gold-900: #6e3c00;
+  --dga-gold-950: #472400;
+
+  /* Tertiary: lavender */
+  --dga-lavender-25: #fefcff;
+  --dga-lavender-50: #f9f5fa;
+  --dga-lavender-100: #f2e9f5;
+  --dga-lavender-200: #e1cce8;
+  --dga-lavender-300: #ccadd9;
+  --dga-lavender-400: #a57bba;
+  --dga-lavender-500: #80519f;
+  --dga-lavender-600: #6d428f;
+  --dga-lavender-700: #532d75;
+  --dga-lavender-800: #3d1d5e;
+  --dga-lavender-900: #281047;
+  --dga-lavender-950: #16072e;
+
+  /* Error */
+  --dga-red-25: #fffbfa;
+  --dga-red-50: #fef3f2;
+  --dga-red-100: #fee4e2;
+  --dga-red-200: #fecdca;
+  --dga-red-300: #fda29b;
+  --dga-red-400: #f97066;
+  --dga-red-500: #f04438;
+  --dga-red-600: #d92d20;
+  --dga-red-700: #b42318;
+  --dga-red-800: #912018;
+  --dga-red-900: #7a271a;
+  --dga-red-950: #55160c;
+
+  /* Warning */
+  --dga-yellow-25: #fffcf5;
+  --dga-yellow-50: #fffaeb;
+  --dga-yellow-100: #fef0c7;
+  --dga-yellow-200: #fedf89;
+  --dga-yellow-300: #fec84b;
+  --dga-yellow-400: #fdb022;
+  --dga-yellow-500: #f79009;
+  --dga-yellow-600: #dc6803;
+  --dga-yellow-700: #b54708;
+  --dga-yellow-800: #93370d;
+  --dga-yellow-900: #7a2e0e;
+  --dga-yellow-950: #4e1d09;
+
+  /* Success */
+  --dga-green-25: #f6fef9;
+  --dga-green-50: #ecfdf3;
+  --dga-green-100: #dcfae6;
+  --dga-green-200: #abefc6;
+  --dga-green-300: #75e0a7;
+  --dga-green-400: #47cd89;
+  --dga-green-500: #17b26a;
+  --dga-green-600: #079455;
+  --dga-green-700: #067647;
+  --dga-green-800: #085d3a;
+  --dga-green-900: #074d31;
+  --dga-green-950: #053321;
+
+  /* Info */
+  --dga-blue-25: #f5faff;
+  --dga-blue-50: #eff8ff;
+  --dga-blue-100: #d1e9ff;
+  --dga-blue-200: #b2ddff;
+  --dga-blue-300: #84caff;
+  --dga-blue-400: #53b1fd;
+  --dga-blue-500: #2e90fa;
+  --dga-blue-600: #1570ef;
+  --dga-blue-700: #175cd3;
+  --dga-blue-800: #1849a9;
+  --dga-blue-900: #194185;
+  --dga-blue-950: #102a56;
+}

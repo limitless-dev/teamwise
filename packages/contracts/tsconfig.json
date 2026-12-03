@@ -1,0 +1,10 @@
+{
+  "extends": "@teamwise/typescript-config/base.json",
+  "compilerOptions": {
+    "lib": ["es2022"],
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": true
+  },
+  "include": ["src"]
+}

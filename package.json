@@ -1,0 +1,40 @@
+{
+  "name": "teamwise",
+  "author": "Abdulelah",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build:packages": "pnpm --filter @teamwise/contracts build",
+    "build": "pnpm build:packages && turbo run build",
+    "dev": "pnpm build:packages && turbo dev",
+    "lint": "turbo lint",
+    "lint:fix": "turbo lint -- --fix",
+    "check-types": "pnpm build:packages && turbo check-types",
+    "test": "pnpm build:packages && turbo test",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "prepare": "husky",
+    "docker:up": "docker compose --env-file .env up -d",
+    "docker:down": "docker compose --env-file .env down",
+    "docker:logs": "docker compose -p teamwise logs -f",
+    "docker:ps": "docker compose -p teamwise ps",
+    "db:migrate": "pnpm --filter @teamwise/backend prisma:migrate:deploy",
+    "db:generate": "pnpm --filter @teamwise/backend prisma:generate",
+    "demo:seed": "node apps/backend/scripts/seed-demo.mjs"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.2",
+    "@commitlint/config-conventional": "^21.2.2",
+    "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
+    "@teamwise/typescript-config": "workspace:*",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.3.0",
+    "prettier": "^3.9.6",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "turbo": "^2.10.11",
+    "typescript": "~6.0.3"
+  },
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=22"
+  }
+}

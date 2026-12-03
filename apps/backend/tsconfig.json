@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    // node10 resolution is what a CommonJS Nest build needs; TS 6 flags it as
+    // deprecated, and this is the official bridge until the TS 7 migration.
+    "ignoreDeprecations": "6.0",
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "outDir": "./dist",
+    // TS 6 requires rootDir to be explicit. Nest then stops flattening its
+    // SWC output, so nest-cli.json sets stripLeadingPaths to keep dist/main.js.
+    "rootDir": "./src",
+    "declaration": false,
+    "removeComments": true,
+    "sourceMap": true,
+    "incremental": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}

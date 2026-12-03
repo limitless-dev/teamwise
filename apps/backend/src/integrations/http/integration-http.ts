@@ -1,0 +1,272 @@
+import type { ZodType } from "zod";
+
+import type {
+  IntegrationFailureKind,
+  IntegrationSystem,
+} from "@teamwise/contracts";
+
+import { IntegrationError, systemName } from "./integration-error";
+
+type QueryValue = string | number | boolean | undefined | null;
+
+export type IntegrationRequest<T> = {
+  method?: "GET" | "POST" | "PUT";
+  /** Path below the base URL, starting with a slash. */
+  path: string;
+  query?: Record<string, QueryValue | QueryValue[]>;
+  body?: unknown;
+  /** The response must match this, or the call fails as "unexpected_shape". */
+  schema: ZodType<T>;
+  /** For a call known to be slow, such as an LLM completion. */
+  timeoutMs?: number;
+};
+
+export type IntegrationResponse<T> = {
+  data: T;
+  httpStatus: number;
+  headers: Headers;
+  /** Method and path, for display. */
+  endpoint: string;
+};
+
+export type IntegrationHttpOptions = {
+  system: IntegrationSystem;
+  baseUrl: string | null;
+  /** Headers that carry the credentials. Null when no token is configured. */
+  authHeaders: Record<string, string> | null;
+  timeoutMs: number;
+  /** Replaceable in tests. */
+  fetch?: typeof fetch;
+};
+
+const NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPIPE",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** Node reports certificate problems with codes like these. */
+const TLS_CODE =
+  /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ERR_TLS/;
+
+/** Walks the `cause` chain: fetch wraps the real error one or two levels down. */
+function errorCodes(error: unknown): string[] {
+  const codes: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    if (typeof current === "object" && current !== null) {
+      const { code, name } = current as { code?: unknown; name?: unknown };
+      if (typeof code === "string") codes.push(code);
+      if (typeof name === "string") codes.push(name);
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return codes;
+}
+
+function excerpt(text: string, max = 400): string {
+  const compact = text.replace(/\s+/g, " ").trim();
+  return compact.length > max ? `${compact.slice(0, max)}…` : compact;
+}
+
+/**
+ * The one way teamwise talks to an external system: adds credentials, applies
+ * the timeout, and turns every way a call can go wrong into an
+ * IntegrationError with a specific kind. Responses are validated against a
+ * schema so a changed or unexpected API surfaces as a clear failure rather
+ * than as undefined values deep in the app.
+ */
+export class IntegrationHttp {
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(private readonly options: IntegrationHttpOptions) {
+    this.fetchImpl = options.fetch ?? fetch;
+  }
+
+  get system(): IntegrationSystem {
+    return this.options.system;
+  }
+
+  get isConfigured(): boolean {
+    return Boolean(this.options.baseUrl && this.options.authHeaders);
+  }
+
+  async request<T>(
+    request: IntegrationRequest<T>
+  ): Promise<IntegrationResponse<T>> {
+    const { system, baseUrl, authHeaders } = this.options;
+    const timeoutMs = request.timeoutMs ?? this.options.timeoutMs;
+    const method = request.method ?? "GET";
+    const name = systemName(system);
+
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(request.query ?? {})) {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item !== undefined && item !== null)
+          search.append(key, String(item));
+      }
+    }
+    const queryString = search.toString();
+    const endpoint = `${method} ${request.path}${queryString ? `?${queryString}` : ""}`;
+
+    const fail = (
+      kind: IntegrationFailureKind,
+      message: string,
+      extra: { httpStatus?: number; detail?: string | null } = {}
+    ) => new IntegrationError({ system, kind, message, endpoint, ...extra });
+
+    if (!baseUrl || !authHeaders) {
+      throw fail(
+        "not_configured",
+        `${name} is not configured: its base URL or token is missing from .env.`
+      );
+    }
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(
+        `${baseUrl}${request.path}${queryString ? `?${queryString}` : ""}`,
+        {
+          method,
+          headers: {
+            Accept: "application/json",
+            ...(request.body === undefined
+              ? {}
+              : { "Content-Type": "application/json" }),
+            ...authHeaders,
+          },
+          body:
+            request.body === undefined
+              ? undefined
+              : JSON.stringify(request.body),
+          // A redirect from an API almost always leads to a login page, which
+          // would otherwise come back as a misleading 200 full of HTML.
+          redirect: "manual",
+          signal: AbortSignal.timeout(timeoutMs),
+        }
+      );
+    } catch (error) {
+      const codes = errorCodes(error);
+      if (codes.includes("TimeoutError") || codes.includes("AbortError")) {
+        throw fail(
+          "timeout",
+          `${name} did not answer within ${Math.round(timeoutMs / 1000)} seconds.`
+        );
+      }
+      if (codes.some((code) => TLS_CODE.test(code))) {
+        throw fail(
+          "tls",
+          `${name}'s certificate was not trusted (${codes.find((code) => TLS_CODE.test(code))}).`
+        );
+      }
+      const networkCode = codes.find((code) => NETWORK_CODES.has(code));
+      throw fail(
+        "unreachable",
+        `${name} could not be reached${networkCode ? ` (${networkCode})` : ""}.`,
+        { detail: error instanceof Error ? excerpt(error.message) : null }
+      );
+    }
+
+    const status = response.status;
+
+    if (status >= 300 && status < 400) {
+      await response.body?.cancel();
+      const location = response.headers.get("location");
+      throw fail(
+        "unauthorized",
+        `${name} redirected the request instead of answering it, which usually means it wants a browser sign-in.`,
+        {
+          httpStatus: status,
+          detail: location ? `Redirected to ${excerpt(location, 200)}` : null,
+        }
+      );
+    }
+
+    if (!response.ok) {
+      const body = excerpt(await response.text().catch(() => ""));
+      const detail = body || null;
+      const options = { httpStatus: status, detail };
+      if (status === 401) {
+        throw fail("unauthorized", `${name} rejected the token.`, options);
+      }
+      if (status === 403) {
+        throw fail(
+          "forbidden",
+          `${name} refused this request: the token is valid but not allowed to do it.`,
+          options
+        );
+      }
+      if (status === 404) {
+        throw fail(
+          "not_found",
+          `${name} has nothing at this address.`,
+          options
+        );
+      }
+      if (status === 429) {
+        const retryAfter = response.headers.get("retry-after");
+        throw fail(
+          "rate_limited",
+          `${name} is rate-limiting requests${retryAfter ? ` (retry after ${retryAfter}s)` : ""}.`,
+          options
+        );
+      }
+      if (status >= 500) {
+        throw fail(
+          "server_error",
+          `${name} answered with a server error (${status}).`,
+          options
+        );
+      }
+      throw fail(
+        "unexpected_status",
+        `${name} answered with an unexpected status (${status}).`,
+        options
+      );
+    }
+
+    const text = await response.text();
+    let json: unknown;
+    try {
+      // A write often answers 204 with no body; that reads as null, which
+      // only a schema expecting nothing accepts.
+      json = text.trim() === "" ? null : JSON.parse(text);
+    } catch {
+      const contentType =
+        response.headers.get("content-type") ?? "unknown type";
+      throw fail(
+        "unexpected_shape",
+        `${name} answered with something that is not JSON (${contentType}), often a login or error page.`,
+        { httpStatus: status, detail: excerpt(text, 200) || null }
+      );
+    }
+
+    const parsed = request.schema.safeParse(json);
+    if (!parsed.success) {
+      const problems = parsed.error.issues
+        .slice(0, 8)
+        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+        .join("; ");
+      throw fail(
+        "unexpected_shape",
+        `${name} answered, but not in the shape teamwise expects.`,
+        { httpStatus: status, detail: problems }
+      );
+    }
+
+    return {
+      data: parsed.data,
+      httpStatus: status,
+      headers: response.headers,
+      endpoint,
+    };
+  }
+}

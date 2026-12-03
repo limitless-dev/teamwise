@@ -1,0 +1,249 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Table names are singular. Every model carries createdAt/updatedAt.
+// Vocabulary follows GLOSSARY.md at the repository root.
+
+/// A body of work the team lead is assigned to lead.
+model Project {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  teams        Team[]
+  jiraSources  JiraSource[]
+  repositories Repository[]
+
+  @@map("project")
+}
+
+/// A named group of Members inside one Project.
+model Team {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members TeamMember[]
+
+  @@unique([projectId, name])
+  @@map("team")
+}
+
+/// A person the team lead works with, known by their Jira and GitLab usernames.
+model Member {
+  id             String   @id @default(uuid()) @db.Uuid
+  displayName    String
+  jiraUsername   String?  @unique
+  gitlabUsername String?  @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  teams TeamMember[]
+
+  @@map("member")
+}
+
+model TeamMember {
+  teamId    String   @db.Uuid
+  memberId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, memberId])
+  @@map("team_member")
+}
+
+enum JiraSourceKind {
+  PROJECT
+  BOARD
+}
+
+/// A Jira project key or board ID attached to a Project by hand.
+model JiraSource {
+  id         String         @id @default(uuid()) @db.Uuid
+  projectId  String         @db.Uuid
+  kind       JiraSourceKind
+  externalId String
+  name       String
+  verifiedAt DateTime?      @db.Timestamptz(6)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, kind, externalId])
+  @@map("jira_source")
+}
+
+/// A GitLab codebase attached to a Project.
+model Repository {
+  id              String    @id @default(uuid()) @db.Uuid
+  projectId       String    @db.Uuid
+  gitlabPath      String
+  gitlabProjectId Int?
+  name            String
+  webUrl          String?
+  defaultBranch   String?
+  coverageBranch  String
+  verifiedAt      DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  environments   Environment[]
+  promotionPaths PromotionPath[]
+  coveragePoints CoveragePoint[]
+
+  @@unique([projectId, gitlabPath])
+  @@map("repository")
+}
+
+/// A stage a Repository is deployed to, identified by one long-lived branch.
+model Environment {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @db.Uuid
+  name         String
+  branch       String
+  isProduction Boolean  @default(false)
+  position     Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  repository  Repository      @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pathsAsFrom PromotionPath[] @relation("source")
+  pathsAsTo   PromotionPath[] @relation("target")
+
+  @@unique([repositoryId, name])
+  @@map("environment")
+}
+
+/// A directed pair of Environments along which changes flow by merge.
+model PromotionPath {
+  id                  String   @id @default(uuid()) @db.Uuid
+  repositoryId        String   @db.Uuid
+  sourceEnvironmentId String   @db.Uuid
+  targetEnvironmentId String   @db.Uuid
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  repository Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  source     Environment @relation("source", fields: [sourceEnvironmentId], references: [id], onDelete: Cascade)
+  target     Environment @relation("target", fields: [targetEnvironmentId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceEnvironmentId, targetEnvironmentId])
+  @@map("promotion_path")
+}
+
+/// Settings the team lead overrides in the Settings screen, one row per key.
+model AppSetting {
+  key       String   @id
+  value     Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("app_setting")
+}
+
+/// One run of the connection check, kept so the last result survives a restart.
+model ConnectionCheckRun {
+  id         String   @id @default(uuid()) @db.Uuid
+  mode       String
+  startedAt  DateTime @db.Timestamptz(6)
+  finishedAt DateTime @db.Timestamptz(6)
+  report     Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([startedAt])
+  @@map("connection_check_run")
+}
+
+/// The latest collected result for one kind of polled data. `data` survives a
+/// failed refresh, so a screen shows the last good reading with its age.
+model Snapshot {
+  kind        String    @id
+  data        Json?
+  /// Parts of the last refresh that could not be read, shown beside the data.
+  problems    Json      @default("[]")
+  /// When `data` was last collected successfully.
+  fetchedAt   DateTime? @db.Timestamptz(6)
+  attemptedAt DateTime? @db.Timestamptz(6)
+  durationMs  Int?
+  /// Why the last attempt failed as a whole; null when it worked.
+  lastError   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@map("snapshot")
+}
+
+/// An attention item the team lead has put aside. Jira has no "read" state
+/// for a mention, so teamwise remembers it.
+model AttentionDismissal {
+  itemKey   String   @id
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("attention_dismissal")
+}
+
+/// The coverage one pipeline reported, kept so a trend can be drawn.
+model CoveragePoint {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @db.Uuid
+  pipelineId   Int
+  branch       String
+  value        Float
+  measuredAt   DateTime @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, pipelineId])
+  @@index([repositoryId, measuredAt])
+  @@map("coverage_point")
+}
+
+/// Every write teamwise sent to Jira or GitLab on the team lead's click.
+model ActionLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  system    String
+  action    String
+  /// What was acted on, e.g. "ATLAS-143" or "atlas/backend!318".
+  target    String
+  summary   String
+  succeeded Boolean
+  error     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@map("action_log")
+}
+
+/// Text an LLM wrote, kept so a page view does not pay for it again.
+model AiNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String
+  /// What the note is about, e.g. "daily" or "atlas/backend!318".
+  subject   String
+  model     String
+  content   String
+  /// Identifies the input, so a note is reused only while its input is unchanged.
+  inputHash String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([kind, subject])
+  @@map("ai_note")
+}

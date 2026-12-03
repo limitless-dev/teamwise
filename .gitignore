@@ -1,0 +1,48 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Local env files (tokens live here: never commit them)
+.env
+.env.*
+!.env.example
+
+# Testing
+coverage
+
+# Turbo
+.turbo
+
+# Build outputs
+build
+dist
+*.tsbuildinfo
+
+# Prisma generated client
+**/src/generated/prisma
+
+# TanStack Router cache
+.tanstack
+
+# Docker volumes
+.docker/**/*
+!.docker/.gitkeep
+
+# Debug
+npm-debug.log*
+pnpm-debug.log*
+
+# Misc
+.DS_Store
+*.pem
+
+# IDE
+.idea
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Claude / worktrees
+.claude
+.worktrees
