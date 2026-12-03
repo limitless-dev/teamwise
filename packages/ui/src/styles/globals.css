@@ -43,6 +43,9 @@
   --primary-pressed: var(--dga-sa-900);
   --primary-foreground: var(--dga-white);
   --primary-subtle: var(--dga-sa-50); /* background-primary-50 */
+  --primary-indicator: var(
+    --dga-sa-400
+  ); /* the bar on a selected header item */
 
   /* Neutral fills: button-background-neutral-*. */
   --secondary: var(--dga-neutral-100);
@@ -263,6 +266,7 @@
   --color-primary-pressed: var(--primary-pressed);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-subtle: var(--primary-subtle);
+  --color-primary-indicator: var(--primary-indicator);
   --color-secondary: var(--secondary);
   --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);

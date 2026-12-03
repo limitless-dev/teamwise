@@ -1,12 +1,12 @@
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  NavHeaderAction,
   useTheme,
   type Theme,
 } from "@teamwise/ui";
@@ -18,9 +18,7 @@ export function ThemeToggle() {
   const Icon = ICONS[theme];
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="Theme" />}
-      >
+      <DropdownMenuTrigger render={<NavHeaderAction aria-label="Theme" />}>
         <Icon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

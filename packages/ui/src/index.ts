@@ -20,6 +20,8 @@ export * from "./components/item";
 export * from "./components/kbd";
 export * from "./components/label";
 export * from "./components/metric";
+export * from "./components/nav-drawer";
+export * from "./components/nav-header";
 export * from "./components/native-select";
 export * from "./components/number-input";
 export * from "./components/pagination";
@@ -30,7 +32,6 @@ export * from "./components/search-box";
 export * from "./components/select";
 export * from "./components/separator";
 export * from "./components/sheet";
-export * from "./components/sidebar";
 export * from "./components/skeleton";
 export * from "./components/sonner";
 export * from "./components/spinner";
@@ -43,7 +44,6 @@ export * from "./components/textarea";
 export * from "./components/tooltip";
 
 // Hooks
-export * from "./hooks/use-mobile";
 export * from "./hooks/use-theme";
 
 // Providers

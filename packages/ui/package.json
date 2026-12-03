@@ -46,7 +46,6 @@
     "./tailwind.config": "./tailwind.config.ts",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
-    "./hooks/use-mobile": "./src/hooks/use-mobile.ts",
     "./hooks/*": "./src/hooks/*.tsx",
     "./contexts/*": "./src/contexts/*.ts",
     "./providers/*": "./src/providers/*.tsx"
