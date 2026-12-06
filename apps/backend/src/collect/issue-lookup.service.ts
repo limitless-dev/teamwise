@@ -56,6 +56,7 @@ export class IssueLookupService {
         ? statusCategoryOf(issue.fields.status)
         : null,
       assignee: issue.fields.assignee?.displayName ?? null,
+      assigneeUsername: issue.fields.assignee?.name ?? null,
       url: this.links.issue(issue.key),
     };
   }

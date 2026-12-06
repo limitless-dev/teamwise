@@ -70,8 +70,25 @@ export const settingsSchema = z.object({
     .regex(/^\S+$/, "A branch name has no spaces"),
   /** The LLM model the AI features use. Null: the gateway's default. */
   aiModel: z.string().trim().min(1).max(200).nullable(),
+  /**
+   * Jira usernames of the Placeholders: an issue Jira assigns to one of
+   * them counts as assigned to nobody.
+   */
+  placeholders: z
+    .array(z.string().trim().min(1, "Enter a Jira username").max(200))
+    .max(100),
 });
 export type Settings = z.infer<typeof settingsSchema>;
+
+/**
+ * Tells a Placeholder from anyone else by Jira username, whatever the case.
+ * Someone Jira gives no username is never one.
+ */
+export function placeholderTest(placeholders: ReadonlyArray<string>) {
+  const usernames = new Set(placeholders.map((name) => name.toLowerCase()));
+  return (username: string | null | undefined): boolean =>
+    typeof username === "string" && usernames.has(username.toLowerCase());
+}
 
 /** What a fresh install uses until the team lead changes it. */
 export const DEFAULT_SETTINGS: Settings = {
@@ -97,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   defaultCoverageBranch: "develop",
   aiModel: null,
+  placeholders: [],
 };
 
 /** Plain-language labels for each polling kind, in display order. */

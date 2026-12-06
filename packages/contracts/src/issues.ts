@@ -11,7 +11,10 @@ export const issueRefSchema = z.object({
   type: z.string().nullable(),
   status: z.string().nullable(),
   statusCategory: statusCategorySchema.nullable(),
+  /** The assignee's name. Null when nobody holds it, or only a Placeholder. */
   assignee: z.string().nullable(),
+  /** The Jira username of whoever Jira names, which tells a Placeholder. */
+  assigneeUsername: z.string().nullable().default(null),
   url: z.string(),
 });
 export type IssueRef = z.infer<typeof issueRefSchema>;

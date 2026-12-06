@@ -434,7 +434,7 @@ export function IssueTable({
           {issue.assignee ? (
             <Person name={issue.assignee.displayName} />
           ) : (
-            <UnassignedMarker />
+            <UnassignedMarker placeholder={issue.placeholder?.displayName} />
           )}
         </TableCell>
         {hasQa ? (

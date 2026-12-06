@@ -4,15 +4,16 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 
-import type {
-  ActionLogEntry,
-  AssigneeChoice,
-  JiraBulkChange,
-  JiraBulkOptions,
-  JiraBulkResult,
-  JiraIssueOptions,
-  MergeRequestOptions,
-  PollingKind,
+import {
+  placeholderTest,
+  type ActionLogEntry,
+  type AssigneeChoice,
+  type JiraBulkChange,
+  type JiraBulkOptions,
+  type JiraBulkResult,
+  type JiraIssueOptions,
+  type MergeRequestOptions,
+  type PollingKind,
 } from "@teamwise/contracts";
 
 import {
@@ -28,6 +29,7 @@ import { IntegrationError } from "../../integrations/http/integration-error";
 import { JiraClient } from "../../integrations/jira/jira.client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { IdentityService } from "../app-info/identity.service";
+import { SettingsService } from "../settings/settings.service";
 
 const SCOPES_CACHE_MS = 10 * 60_000;
 /** How many issues of one bulk change are with Jira at the same time. */
@@ -69,7 +71,8 @@ export class ActionsService {
     private readonly identity: IdentityService,
     private readonly links: JiraLinks,
     private readonly fields: JiraFields,
-    private readonly refresh: RefreshService
+    private readonly refresh: RefreshService,
+    private readonly settings: SettingsService
   ) {}
 
   // ── Reading what can be done ──────────────────────────────────────────────
@@ -376,12 +379,17 @@ export class ActionsService {
         return results;
       }
       case "comment": {
-        const issues = change.mentionAssignee
-          ? await this.readIssues(keys)
-          : null;
+        const [issues, { placeholders }] = await Promise.all([
+          change.mentionAssignee ? this.readIssues(keys) : null,
+          this.settings.get(),
+        ]);
+        const isPlaceholder = placeholderTest(placeholders);
+        // A Placeholder holds nothing, so there is nobody to ask.
         const bodyFor = (key: string) => {
           const assignee = issues?.get(key)?.fields.assignee?.name;
-          return assignee ? `[~${assignee}] ${change.body}` : change.body;
+          return assignee && !isPlaceholder(assignee)
+            ? `[~${assignee}] ${change.body}`
+            : change.body;
         };
         return each(
           "comment",

@@ -75,7 +75,7 @@ function CollectedIssue({ issue }: { issue: SprintIssue }) {
         {issue.assignee ? (
           <Person name={issue.assignee.displayName} className="gap-1.5" />
         ) : (
-          <UnassignedMarker />
+          <UnassignedMarker placeholder={issue.placeholder?.displayName} />
         )}
         {issue.blocked && !done ? <BlockedMarker /> : null}
         {issue.stalled ? (

@@ -35,6 +35,7 @@ import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 import { MemberAvatar } from "@/components/members/member-avatar";
 import { MemberFormDialog } from "@/components/members/member-form-dialog";
+import { PlaceholdersCard } from "@/components/placeholders/placeholders-card";
 
 const Missing = () => <span className="text-muted-foreground">Not set</span>;
 
@@ -215,6 +216,8 @@ function MembersPage() {
           )}
         </>
       )}
+
+      <PlaceholdersCard />
 
       <MemberFormDialog open={creating} onOpenChange={setCreating} />
       <MemberFormDialog

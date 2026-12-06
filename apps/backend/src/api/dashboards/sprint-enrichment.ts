@@ -1,8 +1,9 @@
-import type {
-  JiraSourceWork,
-  SourceBoard,
-  SprintIssue,
-  ThresholdSettings,
+import {
+  placeholderTest,
+  type JiraSourceWork,
+  type Settings,
+  type SourceBoard,
+  type SprintIssue,
 } from "@teamwise/contracts";
 
 import type { WorkspaceMember } from "../../collect/workspace";
@@ -11,12 +12,13 @@ const DAY_MS = 86_400_000;
 
 /**
  * Adds what depends on the current settings to collected sprint issues:
- * which Member an assignee is, and whether the issue has stalled.
+ * which Member an assignee is, whether the assignee is only a Placeholder,
+ * and whether the issue has stalled.
  */
 export function enrichSources(
   sources: JiraSourceWork[],
   members: WorkspaceMember[],
-  thresholds: ThresholdSettings,
+  { thresholds, placeholders }: Pick<Settings, "thresholds" | "placeholders">,
   now = Date.now()
 ): JiraSourceWork[] {
   const memberByJira = new Map(
@@ -31,11 +33,22 @@ export function enrichSources(
       ? (memberByJira.get(person.username.toLowerCase()) ?? null)
       : null;
 
+  const isPlaceholder = placeholderTest(placeholders);
+
   const enrich = (issue: SprintIssue): SprintIssue => {
     const since = issue.statusChangedAt ?? issue.updatedAt;
+    // An issue given to a Placeholder is nobody's, so everything built on
+    // the assignee (workload, the unassigned count, attention) sees none.
+    // Who Jira names is kept beside it for the screen to say.
+    const placeholder = isPlaceholder(issue.assignee?.username)
+      ? issue.assignee
+      : null;
+    const assignee = placeholder ? null : issue.assignee;
     return {
       ...issue,
-      memberId: memberOf(issue.assignee),
+      assignee,
+      placeholder,
+      memberId: memberOf(assignee),
       qaMemberId: memberOf(issue.qa),
       // Work that was started and then went quiet. An issue still waiting
       // to be picked up is not stalled, only not started.

@@ -430,6 +430,63 @@ describe("Dashboards, actions and AI", () => {
     ).toEqual(["atlas/backend!311"]);
   });
 
+  it("counts an issue given to a Placeholder as unassigned, without collecting again", async () => {
+    const settings = await get<Settings>("/settings");
+    // Omar holds two issues of the sprint. Usernames match whatever the case.
+    await call("PUT", "/settings", { ...settings, placeholders: ["Omar.Dev"] });
+
+    const atlas = (await get<SprintsView>("/sprints")).projects[0]!;
+    const sprint = atlas.sources[0]!.boards[0]!.activeSprints[0]!;
+    for (const key of ["ATLAS-151", "ATLAS-156"]) {
+      // Nobody holds it, and who Jira names is still said.
+      expect(sprint.issues.find((issue) => issue.key === key)).toMatchObject({
+        assignee: null,
+        memberId: null,
+        placeholder: { username: "omar.dev", displayName: "Omar Rahman" },
+      });
+    }
+    // The one story and three Sub-tasks without an assignee, and Omar's two.
+    expect(atlas.unassigned).toBe(6);
+    // A Placeholder carries no work.
+    expect(
+      atlas.teams.flatMap((team) => team.members.map((m) => m.displayName))
+    ).not.toContain("Omar Rahman");
+
+    const attention = await get<AttentionView>("/attention");
+    expect(
+      attention.items.find(
+        (item) =>
+          item.kind === "unassigned_issue" && item.reference === "ATLAS-156"
+      )
+    ).toMatchObject({ actor: null });
+
+    // There is nobody to mention on such an issue.
+    const asked = await call<JiraBulkResult>("POST", "/actions/jira/bulk", {
+      issueKeys: ["ATLAS-156"],
+      change: {
+        type: "comment",
+        body: "Who takes this?",
+        mentionAssignee: true,
+      },
+    });
+    expect(asked.body.results[0]).toMatchObject({
+      succeeded: true,
+      summary: "Commented: Who takes this?",
+    });
+
+    await call("DELETE", "/settings");
+    const back = (await get<SprintsView>("/sprints")).projects[0]!;
+    expect(back.unassigned).toBe(4);
+    expect(
+      back.sources[0]!.boards[0]!.activeSprints[0]!.issues.find(
+        (issue) => issue.key === "ATLAS-156"
+      )
+    ).toMatchObject({
+      assignee: { displayName: "Omar Rahman" },
+      placeholder: null,
+    });
+  });
+
   it("lists Merge Requests and tells a Deployment and a Merge down from ordinary work", async () => {
     const view = await get<MergeRequestsView>("/merge-requests");
 

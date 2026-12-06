@@ -41,6 +41,7 @@ import {
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { NO_AREA } from "../insights/areas";
 import { InsightsService } from "../insights/insights.service";
+import { withoutPlaceholders } from "../settings/placeholders";
 import { SettingsService } from "../settings/settings.service";
 import {
   attentionPriority,
@@ -110,7 +111,10 @@ export class DashboardsService {
         stale: Date.parse(mr.updatedAt) < staleBefore,
       })),
       merged: current(snapshot?.merged ?? []),
-      issues: snapshot?.issues ?? {},
+      issues: withoutPlaceholders(
+        snapshot?.issues ?? {},
+        settings.placeholders
+      ),
     };
   }
 
@@ -129,7 +133,8 @@ export class DashboardsService {
   // ── Environments ──────────────────────────────────────────────────────────
 
   async environments(): Promise<EnvironmentsView> {
-    const [workspace, gaps, pipelines] = await Promise.all([
+    const [settings, workspace, gaps, pipelines] = await Promise.all([
+      this.settings.get(),
       loadWorkspace(this.prisma),
       this.snapshots.read("gaps", gapsSnapshotSchema),
       this.snapshots.read("pipelines", pipelinesSnapshotSchema),
@@ -166,7 +171,7 @@ export class DashboardsService {
             };
           }),
         })),
-      issues: gaps?.issues ?? {},
+      issues: withoutPlaceholders(gaps?.issues ?? {}, settings.placeholders),
       freshness: await this.refresh.freshness(["gaps", "pipelines"]),
     };
   }
@@ -193,7 +198,7 @@ export class DashboardsService {
         );
         return [
           project.id,
-          enrichSources(sources, workspace.members, settings.thresholds),
+          enrichSources(sources, workspace.members, settings),
         ];
       })
     );
@@ -244,7 +249,8 @@ export class DashboardsService {
   // ── Releases and timeline ─────────────────────────────────────────────────
 
   async releases(): Promise<ReleasesView> {
-    const [workspace, snapshot] = await Promise.all([
+    const [settings, workspace, snapshot] = await Promise.all([
+      this.settings.get(),
       loadWorkspace(this.prisma),
       this.snapshots.read("releases", releasesSnapshotSchema),
     ]);
@@ -275,7 +281,10 @@ export class DashboardsService {
           ),
           versions: snapshot?.versions[project.id] ?? [],
         })),
-      issues: snapshot?.issues ?? {},
+      issues: withoutPlaceholders(
+        snapshot?.issues ?? {},
+        settings.placeholders
+      ),
       freshness: await this.refresh.freshness(["releases"]),
     };
   }

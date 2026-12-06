@@ -37,15 +37,36 @@ export function StalledMarker({ detail }: { detail?: string | null }) {
   );
 }
 
-/** Said out loud, so an issue nobody owns does not pass as a blank cell. */
-export function UnassignedMarker({ className }: { className?: string }) {
-  return (
+/**
+ * Said out loud, so an issue nobody owns does not pass as a blank cell.
+ * When Jira does name someone, a Placeholder, the hint says who.
+ */
+export function UnassignedMarker({
+  placeholder,
+  className,
+}: {
+  /** The name of the Placeholder Jira assigns the issue to. */
+  placeholder?: string | null;
+  className?: string;
+}) {
+  const marker = (
     <span
       className={cn("text-warning inline-flex items-center gap-1", className)}
     >
       <UserRoundXIcon aria-hidden className="size-3.5 shrink-0" />
       Unassigned
     </span>
+  );
+  if (!placeholder) return marker;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="inline-flex" />}>
+        {marker}
+      </TooltipTrigger>
+      <TooltipContent>
+        Jira names {placeholder}, a Placeholder: nobody has taken it yet
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

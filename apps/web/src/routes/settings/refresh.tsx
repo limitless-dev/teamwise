@@ -81,8 +81,13 @@ function SettingsForm({ settings }: { settings: Settings }) {
   });
 
   // This page resets what it shows. The model chosen under Settings > AI
-  // is not on it, so it is kept.
-  const defaults: Settings = { ...DEFAULT_SETTINGS, aiModel: settings.aiModel };
+  // and the Placeholders under Settings > Members are not on it, so they
+  // are kept.
+  const defaults: Settings = {
+    ...DEFAULT_SETTINGS,
+    aiModel: settings.aiModel,
+    placeholders: settings.placeholders,
+  };
   const isDefault = JSON.stringify(settings) === JSON.stringify(defaults);
   const number = { valueAsNumber: true } as const;
 

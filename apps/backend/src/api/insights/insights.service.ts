@@ -37,6 +37,7 @@ import {
   type WorkspaceRepository,
 } from "../../collect/workspace";
 import { PrismaService } from "../../shared/prisma/prisma.service";
+import { withoutPlaceholders } from "../settings/placeholders";
 import { SettingsService } from "../settings/settings.service";
 import { areaFinder, NO_AREA, proposeAreas } from "./areas";
 import { suggestStanding } from "./authors";
@@ -476,7 +477,7 @@ export class InsightsService {
             })
           ),
         })),
-      issues: code?.issues ?? {},
+      issues: withoutPlaceholders(code?.issues ?? {}, settings.placeholders),
       unsortedAuthors: authors.filter(
         (author) => author.standing === "unsorted"
       ).length,

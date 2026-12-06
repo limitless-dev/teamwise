@@ -112,6 +112,10 @@ _Avoid_: Task (a Jira issue type of its own), child issue
 The person who tests an issue, named in a Jira field of its own beside the assignee, who is usually the developer. An issue need not have one.
 _Avoid_: Tester, reviewer, second assignee
 
+**Placeholder**:
+A Jira user an issue is given to before anyone has taken it: the default assignee Jira fills in, or whoever writes the stories. The lead names the **Placeholders** by their Jira usernames. An issue assigned to one counts as unassigned, and a **Placeholder** carries no work, even one who is also a **Member**.
+_Avoid_: Default assignee, system user, dummy assignee
+
 **Stale**:
 Said of an open **Merge Request** with no activity for longer than the team lead's threshold.
 _Avoid_: Old, abandoned

@@ -39,6 +39,7 @@ import { DashboardsService } from "../dashboards/dashboards.service";
 import { currentIssues } from "../dashboards/sprint-enrichment";
 import { findingFacts } from "../insights/finding-issues.service";
 import { InsightsService } from "../insights/insights.service";
+import { holderName } from "../settings/placeholders";
 import { SettingsService } from "../settings/settings.service";
 import {
   attentionText,
@@ -1113,12 +1114,13 @@ export class AiService {
   ): Promise<DraftComment> {
     let about: string;
     if (target.type === "jira_issue") {
-      const [found, comments] = await Promise.all([
+      const [found, comments, { placeholders }] = await Promise.all([
         this.jira.searchIssues({
           jql: `key in (${target.issueKey})`,
           maxResults: 1,
         }),
         this.jira.listComments(target.issueKey, { maxResults: 5 }),
+        this.settings.get(),
       ]);
       const issue = found.data.issues[0];
       if (!issue) {
@@ -1126,7 +1128,7 @@ export class AiService {
       }
       about = [
         `Jira issue ${issue.key}: ${issue.fields.summary ?? ""}`,
-        `Status ${issue.fields.status?.name ?? "unknown"}, assigned to ${issue.fields.assignee?.displayName ?? "nobody"}.`,
+        `Status ${issue.fields.status?.name ?? "unknown"}, assigned to ${holderName(issue.fields.assignee, placeholders) ?? "nobody"}.`,
         "Latest comments, newest first:",
         ...comments.data.comments.map(
           (comment) =>
@@ -1251,7 +1253,10 @@ export class AiService {
         run: async (args) => {
           const jql = typeof args.jql === "string" ? args.jql : "";
           if (!jql.trim()) return "No JQL was given.";
-          const found = await this.jira.searchIssues({ jql, maxResults: 20 });
+          const [found, { placeholders }] = await Promise.all([
+            this.jira.searchIssues({ jql, maxResults: 20 }),
+            this.settings.get(),
+          ]);
           for (const issue of found.data.issues) {
             if (!book.has(issue.key)) {
               book.set(issue.key, {
@@ -1264,7 +1269,7 @@ export class AiService {
             `${found.data.total} issues match; showing ${found.data.issues.length}.`,
             ...found.data.issues.map(
               (issue) =>
-                `- ${issue.key} [${issue.fields.status?.name ?? "?"}] ${issue.fields.summary ?? ""} (${issue.fields.assignee?.displayName ?? "unassigned"})`
+                `- ${issue.key} [${issue.fields.status?.name ?? "?"}] ${issue.fields.summary ?? ""} (${holderName(issue.fields.assignee, placeholders) ?? "unassigned"})`
             ),
           ].join("\n");
         },

@@ -110,6 +110,7 @@ const issue = (key: string, over: Partial<SprintIssue> = {}): SprintIssue => ({
   priority: null,
   assignee: null,
   memberId: null,
+  placeholder: null,
   qa: null,
   qaMemberId: null,
   parentKey: null,

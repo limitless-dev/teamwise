@@ -32,9 +32,12 @@ export const sprintIssueSchema = z.object({
   status: z.string(),
   statusCategory: statusCategorySchema,
   priority: z.string().nullable(),
+  /** Who holds it. Null when nobody does, or only a Placeholder. */
   assignee: issuePersonSchema.nullable(),
   /** The Member whose Jira username matches the assignee, when there is one. */
   memberId: idSchema.nullable(),
+  /** The Placeholder Jira names as the assignee; `assignee` is then null. */
+  placeholder: issuePersonSchema.nullable().default(null),
   /** Who tests it, from Jira's QA field. Null when nobody is named there. */
   qa: issuePersonSchema.nullable().default(null),
   /** The Member whose Jira username matches the QA, when there is one. */
@@ -161,7 +164,10 @@ export const projectSprintsSchema = z.object({
   projectName: z.string(),
   sources: z.array(jiraSourceWorkSchema),
   teams: z.array(teamWorkloadSchema),
-  /** Issues in active sprints, or open on sprintless boards, with no assignee. */
+  /**
+   * Issues in active sprints, or open on sprintless boards, that nobody
+   * holds: without an assignee, or with a Placeholder for one.
+   */
   unassigned: z.number().int(),
 });
 export type ProjectSprints = z.infer<typeof projectSprintsSchema>;

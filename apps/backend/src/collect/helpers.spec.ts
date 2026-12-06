@@ -151,6 +151,7 @@ describe("enrichSources", () => {
     priority: null,
     assignee: username ? { username, displayName: username } : null,
     memberId: null,
+    placeholder: null,
     qa: null,
     qaMemberId: null,
     parentKey: null,
@@ -163,6 +164,10 @@ describe("enrichSources", () => {
     fixVersions: [],
     blocked: false,
     stalled: false,
+  });
+  const settings = (placeholders: string[] = []) => ({
+    thresholds: { ...DEFAULT_SETTINGS.thresholds, stalledIssueDays: 3 },
+    placeholders,
   });
   const source = (issues: SprintIssue[]): JiraSourceWork => ({
     jiraSourceId: "00000000-0000-4000-8000-000000000001",
@@ -185,7 +190,7 @@ describe("enrichSources", () => {
         ]),
       ],
       [],
-      { ...DEFAULT_SETTINGS.thresholds, stalledIssueDays: 3 },
+      settings(),
       now
     );
 
@@ -205,13 +210,48 @@ describe("enrichSources", () => {
           gitlabUsername: null,
         },
       ],
-      { ...DEFAULT_SETTINGS.thresholds, stalledIssueDays: 3 },
+      settings(),
       now
     );
 
     expect(enriched!.openIssues[0]!.memberId).toBe(
       "00000000-0000-4000-8000-0000000000aa"
     );
+  });
+
+  it("leaves an issue given to a Placeholder with nobody, and says who Jira names", () => {
+    const nora = {
+      id: "00000000-0000-4000-8000-0000000000aa",
+      displayName: "Nora",
+      jiraUsername: "nora.dev",
+      gitlabUsername: null,
+    };
+    const [enriched] = enrichSources(
+      [
+        source([
+          issue("A-1", "todo", null, "Jira.Default"),
+          issue("A-2", "todo", null, "nora.dev"),
+          issue("A-3", "todo", null),
+        ]),
+      ],
+      [nora, { ...nora, id: "bb", jiraUsername: "jira.default" }],
+      settings(["jira.default"]),
+      now
+    );
+
+    const [held, noras, nobodys] = enriched!.openIssues;
+    // Whatever the case of the username, and even if a Member has it.
+    expect(held).toMatchObject({
+      assignee: null,
+      memberId: null,
+      placeholder: { username: "Jira.Default" },
+    });
+    expect(noras).toMatchObject({
+      assignee: { username: "nora.dev" },
+      memberId: nora.id,
+      placeholder: null,
+    });
+    expect(nobodys).toMatchObject({ assignee: null, placeholder: null });
   });
 });
 

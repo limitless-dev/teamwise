@@ -407,6 +407,7 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
           }
         : null,
       memberId: null,
+      placeholder: null,
       qa,
       qaMemberId: null,
       parentKey,
