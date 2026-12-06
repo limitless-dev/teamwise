@@ -18,7 +18,6 @@ import { toast } from "sonner";
 
 import type { SprintIssue } from "@teamwise/contracts";
 import {
-  Avatar,
   Button,
   Checkbox,
   cn,
@@ -439,12 +438,9 @@ export function IssueTable({
           )}
         </TableCell>
         {hasQa ? (
-          <TableCell>
+          <TableCell className="max-w-44 whitespace-normal">
             {issue.qa ? (
-              <span title={issue.qa.displayName}>
-                <Avatar name={issue.qa.displayName} size="xs" />
-                <span className="sr-only">{issue.qa.displayName}</span>
-              </span>
+              <Person name={issue.qa.displayName} />
             ) : (
               <span className="text-muted-foreground">
                 <span aria-hidden>·</span>
