@@ -500,17 +500,23 @@ export class ConnectionCheckRunner {
           const wanted = this.deps.jiraQaField ?? null;
           const { qa } = pickCustomFields(response.data, wanted);
           if (!qa) {
+            const none = `None of Jira's ${plural(response.data.length, "field")} is a user field named Tester Assignee, QA or similar`;
             return {
               status: "warn",
               summary: wanted
-                ? `Jira has no custom field named "${wanted}".`
-                : `None of Jira's ${plural(response.data.length, "field")} is a user field named QA, Tester or similar.`,
-              hint: "Issues will show their assignee only. If your Jira has such a field, put its name or ID in JIRA_QA_FIELD in the .env file.",
+                ? `${none}, and none is the "${wanted}" that JIRA_QA_FIELD names.`
+                : `${none}.`,
+              hint: "Issues will show their assignee only. If your Jira has such a field under another name, put its name or ID in JIRA_QA_FIELD in the .env file.",
               from: response,
             };
           }
+          const named = wanted?.trim().toLowerCase();
+          const passedOver =
+            named &&
+            named !== qa.id.toLowerCase() &&
+            named !== qa.name.toLowerCase();
           return {
-            summary: `"${qa.name}" is ${qa.id}${qa.many ? ", and holds several people; teamwise shows and sets the first" : ""}.`,
+            summary: `"${qa.name}" is ${qa.id}${qa.many ? ", and holds several people; teamwise shows and sets the first" : ""}.${passedOver ? ` JIRA_QA_FIELD names "${wanted}", which is only used when no field is recognised by its name.` : ""}`,
             from: response,
           };
         },

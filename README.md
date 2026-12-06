@@ -73,7 +73,7 @@ Three things are the likeliest to need adjusting, and the connection check has a
 - **Jira mentions.** Jira Server has no mention search, so teamwise searches comment text for your username and then looks for the `[~username]` markup. The row says whether a real mention was confirmed.
 - **Tests.** GitLab knows a pipeline's tests only when a CI job uploads a JUnit file under `artifacts:reports:junit`. A Repository whose pipelines do not shows coverage and pipeline time but no tests, and its row says so.
 - **Story points.** The field is found by its name ("Story Points"). If your Jira names it differently, sprint totals count issues instead.
-- **QA.** Who tests an issue is read from a Jira user field named "QA", "Tester" or similar, which is separate from the assignee. If yours has another name, put its name or ID in `JIRA_QA_FIELD`; the connection check says which field was found. Without one, issues show their assignee only.
+- **QA.** Who tests an issue is read from a Jira user field named "Tester Assignee", "QA" or similar, which is separate from the assignee. If teamwise recognises none, it falls back on the name or ID in `JIRA_QA_FIELD`; the connection check says which field was found. Without one, issues show their assignee only.
 - **Avatars.** Teamwise reads them with the tokens, and only from the Jira and GitLab addresses in `.env`. If your Jira wants a browser session for avatars, or your GitLab keeps them elsewhere, the row is a warning and people are shown by their initials.
 
 One limit is not a bug: a Gap is measured in commits, so a Deployment made by squash merge leaves the source looking permanently ahead.

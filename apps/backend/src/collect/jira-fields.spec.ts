@@ -40,16 +40,43 @@ describe("pickCustomFields", () => {
     expect(qa?.name).toBe("Tester Assignee");
   });
 
-  it("takes the field the .env names over one it would have guessed", () => {
+  it("takes Tester Assignee over another field named like QA", () => {
     const { qa } = pickCustomFields(
       [
         field("customfield_10300", "QA Lead", user),
         field("customfield_11200", "Tester Assignee", user),
       ],
-      "tester assignee"
+      null
     );
 
     expect(qa?.id).toBe("customfield_11200");
+  });
+
+  it("falls back on the field the .env names when no name is recognised", () => {
+    const fields = [
+      field("customfield_10106", "Story Points", { type: "number" }),
+      field("customfield_11300", "Verified by", user),
+    ];
+
+    expect(pickCustomFields(fields, null).qa).toBeNull();
+    expect(pickCustomFields(fields, "verified by").qa?.id).toBe(
+      "customfield_11300"
+    );
+    expect(pickCustomFields(fields, "CUSTOMFIELD_11300").qa?.name).toBe(
+      "Verified by"
+    );
+  });
+
+  it("keeps the field it recognises whatever the .env names", () => {
+    const { qa } = pickCustomFields(
+      [
+        field("customfield_11200", "Tester Assignee", user),
+        field("customfield_11300", "Verified by", user),
+      ],
+      "Verified by"
+    );
+
+    expect(qa?.name).toBe("Tester Assignee");
   });
 
   it("says when the field holds several people", () => {

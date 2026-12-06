@@ -22,8 +22,12 @@ export const NO_CUSTOM_FIELDS: JiraCustomFields = {
   qa: null,
 };
 
-/** Names a QA field goes by when the .env does not say which one it is. */
+/**
+ * Names a QA field goes by, the likeliest first. "Tester Assignee" is what
+ * the team's own Jira calls it.
+ */
 const QA_NAMES = [
+  /^tester assignee$/i,
   /^qa$/i,
   /^qa\b/i,
   /\bqa\b/i,
@@ -42,9 +46,9 @@ const holdsPeople = (field: Field) =>
   (field.schema.type === "array" && field.schema.items === "user");
 
 /**
- * Picks the custom fields out of Jira's field list. `qaField` is the name or
- * ID the .env gives for the QA field; without it, the first user field with
- * a name such as "QA" or "Tester" is taken.
+ * Picks the custom fields out of Jira's field list. The QA field is the
+ * first user field with a name such as "Tester Assignee" or "QA". `qaField`
+ * is the name or ID the .env gives for it, taken when no name is recognised.
  */
 export function pickCustomFields(
   list: JiraFieldList,
@@ -54,16 +58,19 @@ export function pickCustomFields(
   const byName = (name: RegExp) =>
     custom.find((field) => name.test(field.name));
 
+  const recognised = QA_NAMES.map((name) =>
+    custom.find((field) => name.test(field.name) && holdsPeople(field))
+  ).find((field) => field !== undefined);
   const wanted = qaField?.trim().toLowerCase();
-  const qa = wanted
-    ? custom.find(
-        (field) =>
-          field.id.toLowerCase() === wanted ||
-          field.name.toLowerCase() === wanted
-      )
-    : QA_NAMES.map((name) =>
-        custom.find((field) => name.test(field.name) && holdsPeople(field))
-      ).find((field) => field !== undefined);
+  const qa =
+    recognised ??
+    (wanted
+      ? custom.find(
+          (field) =>
+            field.id.toLowerCase() === wanted ||
+            field.name.toLowerCase() === wanted
+        )
+      : undefined);
 
   return {
     points: (byName(/^story points?$/i) ?? byName(/story point/i))?.id ?? null,

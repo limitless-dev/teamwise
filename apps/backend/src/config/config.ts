@@ -114,8 +114,8 @@ export type AppConfig = {
     timeoutMs: number;
     jira: SystemConfig;
     /**
-     * The name or ID of the Jira field that holds an issue's QA, for a Jira
-     * that names it in a way teamwise would not recognise. Null: find it.
+     * The name or ID of the Jira field that holds an issue's QA, used when
+     * teamwise recognises no field by its name. Null: there is no fallback.
      */
     jiraQaField: string | null;
     gitlab: SystemConfig;
