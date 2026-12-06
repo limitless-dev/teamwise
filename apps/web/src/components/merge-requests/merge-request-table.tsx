@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   ArrowRightIcon,
-  ArrowUpFromLineIcon,
   CheckIcon,
   HourglassIcon,
   MessageSquareIcon,
@@ -53,6 +52,7 @@ import {
 } from "@/components/dashboard/markers";
 import { ColumnFilter } from "@/components/dashboard/table-filters";
 import { TablePager } from "@/components/dashboard/table-pager";
+import { ENVIRONMENT_MERGE } from "@/components/merge-requests/environment-merge";
 
 import {
   MergeRequestPanel,
@@ -155,6 +155,9 @@ function Facts({
   issues: IssueDirectory;
   onComments: () => void;
 }) {
+  const between = mergeRequest.environmentMerge
+    ? ENVIRONMENT_MERGE[mergeRequest.environmentMerge]
+    : null;
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
       <span className="wrap-anywhere tabular-nums">
@@ -166,7 +169,7 @@ function Facts({
         className="inline-flex items-center gap-1 font-mono"
         title={`${mergeRequest.sourceBranch} into ${mergeRequest.targetBranch}`}
       >
-        {mergeRequest.isPromotion ? (
+        {between ? (
           <span className="wrap-anywhere">{mergeRequest.sourceBranch}</span>
         ) : null}
         <ArrowRightIcon aria-hidden className="size-3 shrink-0" />
@@ -175,17 +178,15 @@ function Facts({
           {mergeRequest.targetBranch}
         </span>
       </span>
-      {mergeRequest.isPromotion ? (
+      {between ? (
         <Tooltip>
           <TooltipTrigger render={<span className="inline-flex" />}>
             <Badge variant="secondary">
-              <ArrowUpFromLineIcon aria-hidden />
-              Promotion
+              <between.icon aria-hidden />
+              {between.label}
             </Badge>
           </TooltipTrigger>
-          <TooltipContent>
-            Merges one Environment branch into another
-          </TooltipContent>
+          <TooltipContent>{between.explanation}</TooltipContent>
         </Tooltip>
       ) : null}
       <IssueKeys keys={mergeRequest.issueKeys} issues={issues} max={3} />

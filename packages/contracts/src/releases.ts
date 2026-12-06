@@ -67,7 +67,8 @@ export type ReleasesView = z.infer<typeof releasesViewSchema>;
 
 export const timelineEventKindSchema = z.enum([
   "release",
-  "promotion",
+  "deployment",
+  "merge_down",
   "sprint_start",
   "sprint_end",
   "version_due",

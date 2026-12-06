@@ -144,7 +144,11 @@ function DayNode({ era, overdue }: { era: Era; overdue: boolean }) {
   );
 }
 
-const BRANCH_KINDS: Array<TimelineEvent["kind"]> = ["promotion", "merged"];
+const BRANCH_KINDS: Array<TimelineEvent["kind"]> = [
+  "deployment",
+  "merge_down",
+  "merged",
+];
 
 /**
  * Where the event went, drawn instead of told: the status an issue is in
@@ -558,7 +562,7 @@ export function TimelineRail({
           <p className="text-muted-foreground pb-6 text-sm">
             {filtered
               ? "Nothing before today matches the filters."
-              : "Nothing is dated before today: no Releases, promotions or passed dates."}
+              : "Nothing is dated before today: no Releases, Deployments or passed dates."}
           </p>
         </Row>
       ) : (

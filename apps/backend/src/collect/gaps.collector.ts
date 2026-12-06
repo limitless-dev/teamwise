@@ -46,7 +46,7 @@ export function toGapSide(
 }
 
 /**
- * Where every Environment branch points, and the Gap along every Promotion
+ * Where every Environment branch points, and the Gap along every Deployment
  * Path in both directions.
  */
 @Injectable()
@@ -94,12 +94,12 @@ export class GapsCollector implements Collector<GapsSnapshot> {
           repository.environments.map((env) => [env.id, env])
         );
         const gaps: Gap[] = [];
-        for (const path of repository.promotionPaths) {
+        for (const path of repository.deploymentPaths) {
           const source = environmentById.get(path.sourceEnvironmentId);
           const target = environmentById.get(path.targetEnvironmentId);
           if (!source || !target) continue;
           const base = {
-            promotionPathId: path.id,
+            deploymentPathId: path.id,
             sourceEnvironmentId: source.id,
             targetEnvironmentId: target.id,
           };

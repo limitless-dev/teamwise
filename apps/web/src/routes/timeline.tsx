@@ -106,7 +106,7 @@ function TimelinePage() {
             <EmptyTitle>Nothing to put on a timeline yet</EmptyTitle>
             <EmptyDescription>
               Add a Project with its Jira Sources and Repositories. Their
-              Releases, promotions, sprints and due dates appear here.
+              Releases, Deployments, sprints and due dates appear here.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

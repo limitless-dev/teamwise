@@ -103,11 +103,11 @@ model Repository {
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
 
-  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  environments   Environment[]
-  promotionPaths PromotionPath[]
-  pipelineRuns   PipelineRun[]
-  areas          Area[]
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  environments    Environment[]
+  deploymentPaths DeploymentPath[]
+  pipelineRuns    PipelineRun[]
+  areas           Area[]
 
   @@unique([projectId, gitlabPath])
   @@map("repository")
@@ -124,16 +124,16 @@ model Environment {
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 
-  repository  Repository      @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  pathsAsFrom PromotionPath[] @relation("source")
-  pathsAsTo   PromotionPath[] @relation("target")
+  repository  Repository       @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  pathsAsFrom DeploymentPath[] @relation("source")
+  pathsAsTo   DeploymentPath[] @relation("target")
 
   @@unique([repositoryId, name])
   @@map("environment")
 }
 
-/// A directed pair of Environments along which changes flow by merge.
-model PromotionPath {
+/// A directed pair of Environments along which changes are deployed by merge.
+model DeploymentPath {
   id                  String   @id @default(uuid()) @db.Uuid
   repositoryId        String   @db.Uuid
   sourceEnvironmentId String   @db.Uuid
@@ -146,7 +146,7 @@ model PromotionPath {
   target     Environment @relation("target", fields: [targetEnvironmentId], references: [id], onDelete: Cascade)
 
   @@unique([sourceEnvironmentId, targetEnvironmentId])
-  @@map("promotion_path")
+  @@map("deployment_path")
 }
 
 /// Settings the team lead overrides in the Settings screen, one row per key.

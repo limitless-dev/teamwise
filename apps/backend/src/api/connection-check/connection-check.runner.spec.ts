@@ -133,7 +133,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
         coverageBranch: "develop",
         projectName: "Atlas",
         environments: flow(["develop", "test", "stage", "master", "preprod"]),
-        promotionPaths: [path("develop", "test"), path("preprod", "master")],
+        deploymentPaths: [path("develop", "test"), path("preprod", "master")],
       },
       {
         id: "r-2",
@@ -143,7 +143,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
         coverageBranch: "develop",
         projectName: "Nova",
         environments: flow(["develop", "stage", "master"]),
-        promotionPaths: [path("develop", "stage"), path("develop", "master")],
+        deploymentPaths: [path("develop", "stage"), path("develop", "master")],
       },
       {
         id: "r-3",
@@ -153,7 +153,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
         coverageBranch: "develop",
         projectName: "Atlas",
         environments: [],
-        promotionPaths: [],
+        deploymentPaths: [],
       },
     ],
   };
@@ -285,7 +285,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
     expect(gitlab[1]!.project.id).toEqual(expect.any(Number));
   });
 
-  it("counts the commits waiting on each Promotion Path, in the direction of the path", async () => {
+  it("counts the commits waiting on each Deployment Path, in the direction of the path", async () => {
     const results = byId(await runner().run(targets));
     const gaps = results.get("gitlab.repository.r-1.gaps")!;
 
@@ -358,7 +358,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
     expect(
       results.get("gitlab.repository.r-1.merge-requests")!.summary
     ).toMatch(
-      /5 open, 3 merged .* its changed files, its 1 approval, its latest pipeline \(success\) and 2 comments/
+      /5 open, 4 merged .* its changed files, its 1 approval, its latest pipeline \(success\) and 2 comments/
     );
     expect(results.get("gitlab.repository.r-1.releases")!.summary).toContain(
       'holds 4 commits since "v2.3.0"'

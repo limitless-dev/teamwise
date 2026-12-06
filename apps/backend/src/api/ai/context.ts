@@ -169,7 +169,7 @@ export function mergeRequestsText(view: MergeRequestsView): string[] {
         .slice(0, 25)
         .map(
           (mr) =>
-            `- ${mr.reference} "${mr.title}" by ${mr.author?.name ?? "unknown"}, merged ${day(mr.mergedAt)} into ${mr.targetBranch}${mr.isPromotion ? " (a promotion between Environments)" : ""}`
+            `- ${mr.reference} "${mr.title}" by ${mr.author?.name ?? "unknown"}, merged ${day(mr.mergedAt)} into ${mr.targetBranch}${mr.environmentMerge === "deployment" ? " (a Deployment between Environments)" : mr.environmentMerge === "merge_down" ? " (a Merge down between Environments)" : ""}`
         )
     ),
   ];

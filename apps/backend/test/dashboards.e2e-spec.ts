@@ -12,6 +12,7 @@ import type {
   AskAnswer,
   AttentionView,
   DraftComment,
+  EnvironmentMerge,
   EnvironmentsView,
   JiraBulkOptions,
   JiraBulkResult,
@@ -143,7 +144,7 @@ describe("Dashboards, actions and AI", () => {
     }
   });
 
-  it("shows each Environment's pipeline result and the Gap along each Promotion Path", async () => {
+  it("shows each Environment's pipeline result and the Gap along each Deployment Path", async () => {
     const view = await get<EnvironmentsView>("/environments");
     const repository = view.projects[0]!.repositories.find(
       (r) => r.repositoryId === backend.id
@@ -168,7 +169,7 @@ describe("Dashboards, actions and AI", () => {
       ["preprod", "running"],
     ]);
 
-    // develop holds 24 commits and test 19: five wait to be promoted.
+    // develop holds 24 commits and test 19: five wait to be deployed.
     const developToTest = gap("develop", "test");
     expect(developToTest.ahead!.count).toBe(5);
     expect(developToTest.behind!.count).toBe(0);
@@ -179,7 +180,7 @@ describe("Dashboards, actions and AI", () => {
       summary: "Invoice PDF shows the wrong VAT number",
     });
 
-    // stage carries the merge commit of the last promotion: not a change of
+    // stage carries the merge commit of the last Deployment: not a change of
     // its own, so it does not count as stage being ahead of test.
     expect(gap("test", "stage").behind).toMatchObject({
       count: 0,
@@ -405,7 +406,7 @@ describe("Dashboards, actions and AI", () => {
     ).toEqual(["atlas/backend!311"]);
   });
 
-  it("lists Merge Requests and tells a promotion from ordinary work", async () => {
+  it("lists Merge Requests and tells a Deployment and a Merge down from ordinary work", async () => {
     const view = await get<MergeRequestsView>("/merge-requests");
 
     expect(view.open.map((mr) => mr.reference).sort()).toEqual([
@@ -420,7 +421,7 @@ describe("Dashboards, actions and AI", () => {
     expect(view.open.find((mr) => mr.iid === 318)).toMatchObject({
       issueKeys: ["ATLAS-147"],
       reviewers: [{ username: "lead.sim" }],
-      isPromotion: false,
+      environmentMerge: null,
     });
     // What the status of an open one is read from. Merged ones are not asked.
     expect(view.open.find((mr) => mr.iid === 320)).toMatchObject({
@@ -435,13 +436,20 @@ describe("Dashboards, actions and AI", () => {
       approvals: { approvedBy: [], left: 1 },
     });
     expect(view.merged.every((mr) => mr.approvals === null)).toBe(true);
-    expect(
-      view.merged.filter((mr) => mr.isPromotion).map((mr) => mr.title)
-    ).toEqual([
-      "Promote develop to test",
-      "Promote test to stage",
-      "Promote stage to master",
+    const titles = (merge: EnvironmentMerge) =>
+      view.merged
+        .filter((mr) => mr.environmentMerge === merge)
+        .map((mr) => mr.title);
+    expect(titles("deployment")).toEqual([
+      "Deploy develop to test",
+      "Deploy test to stage",
+      "Deploy stage to master",
     ]);
+    // The same two branches the other way round are not a Deployment.
+    expect(titles("merge_down")).toEqual(["Merge test down to develop"]);
+    expect(view.open.find((mr) => mr.iid === 322)).toMatchObject({
+      environmentMerge: "deployment",
+    });
   });
 
   it("shows Releases with what each contained, and what is still unreleased", async () => {
@@ -467,15 +475,16 @@ describe("Dashboards, actions and AI", () => {
     ]);
   });
 
-  it("puts releases, promotions, sprint dates and due dates on one timeline", async () => {
+  it("puts releases, Deployments, sprint dates and due dates on one timeline", async () => {
     const view = await get<TimelineView>("/timeline");
     const kinds = new Set(view.events.map((event) => event.kind));
 
     expect([...kinds].sort()).toEqual([
+      "deployment",
       "issue_due",
       "issue_moved",
+      "merge_down",
       "merged",
-      "promotion",
       "release",
       "sprint_end",
       "sprint_start",
@@ -483,9 +492,17 @@ describe("Dashboards, actions and AI", () => {
     ]);
     const times = view.events.map((event) => Date.parse(event.at));
     expect(times).toEqual([...times].sort((a, b) => a - b));
+    // Named for the merge it is, with no word on what runs afterwards.
     expect(
-      view.events.find((event) => event.kind === "promotion")!.title
-    ).toContain("promoted to");
+      view.events.find((event) => event.kind === "deployment")!.title
+    ).toBe("backend: Deployment from stage to master");
+    expect(
+      view.events.find((event) => event.kind === "merge_down")
+    ).toMatchObject({
+      title: "backend: Merge down from test to develop",
+      from: "test",
+      to: "develop",
+    });
     // Recent changes: who moved which issue, and what was merged.
     expect(
       view.events.find((event) => event.key.startsWith("issue-moved:ATLAS-152"))
@@ -501,7 +518,7 @@ describe("Dashboards, actions and AI", () => {
       person: "Lina Park",
     });
     expect(
-      view.events.find((event) => event.kind === "promotion")
+      view.events.find((event) => event.kind === "deployment")
     ).toMatchObject({ subject: "backend", from: "stage", to: "master" });
     expect(
       view.events.find((event) => event.kind === "merged")!.title

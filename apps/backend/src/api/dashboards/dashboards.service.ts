@@ -143,7 +143,7 @@ export class DashboardsService {
           repositories: project.repositories.map((repository) => {
             const collected = gaps?.repositories[repository.id];
             const pathIds = new Set(
-              repository.promotionPaths.map((path) => path.id)
+              repository.deploymentPaths.map((path) => path.id)
             );
             return {
               repositoryId: repository.id,
@@ -161,7 +161,7 @@ export class DashboardsService {
                 pipeline: pipelines?.byEnvironment[environment.id] ?? null,
               })),
               gaps: (collected?.gaps ?? []).filter((gap) =>
-                pathIds.has(gap.promotionPathId)
+                pathIds.has(gap.deploymentPathId)
               ),
             };
           }),
@@ -430,7 +430,7 @@ export class DashboardsService {
 
     for (const mr of mergeRequests.merged) {
       if (!mr.mergedAt) continue;
-      if (!mr.isPromotion) {
+      if (!mr.environmentMerge) {
         if (Date.parse(mr.mergedAt) < changedSince) continue;
         events.push({
           ...NO_PARTS,
@@ -449,12 +449,15 @@ export class DashboardsService {
         });
         continue;
       }
+      // The merge is what teamwise knows; the title claims nothing about
+      // what runs on the target afterwards.
+      const down = mr.environmentMerge === "merge_down";
       events.push({
         ...NO_PARTS,
-        key: `promotion:${mr.id}`,
-        kind: "promotion",
+        key: `${mr.environmentMerge}:${mr.id}`,
+        kind: mr.environmentMerge,
         at: mr.mergedAt,
-        title: `${mr.repositoryName}: ${mr.sourceBranch} promoted to ${mr.targetBranch}`,
+        title: `${mr.repositoryName}: ${down ? "Merge down" : "Deployment"} from ${mr.sourceBranch} to ${mr.targetBranch}`,
         detail: mr.author ? `Merge Request by ${mr.author.name}` : null,
         subject: mr.repositoryName,
         from: mr.sourceBranch,

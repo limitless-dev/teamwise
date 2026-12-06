@@ -714,7 +714,7 @@ export type SimGitlabProject = {
   heads: Record<string, number>;
   /**
    * Commits that exist only on one branch: hotfixes not merged back, and the
-   * merge commits a promotion leaves behind on its target.
+   * merge commits a Deployment leaves behind on its target.
    */
   branchOnly: Record<string, Array<{ title: string; merge?: boolean }>>;
   featureBranches: string[];
@@ -956,7 +956,7 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
     vulnerabilities: [],
   },
   {
-    // A smaller repository with only two long-lived branches, so a Promotion
+    // A smaller repository with only two long-lived branches, so a Deployment
     // Path that names a missing branch can be seen failing.
     id: 201,
     name: "mobile-api",
@@ -1505,7 +1505,7 @@ export const SIM_GITLAB = {
       updated: 8 * DAY,
       description: "Caches the order list on the device for offline use.",
     }),
-    mr(7005, 309, 101, "Promote test to stage", {
+    mr(7005, 309, 101, "Deploy test to stage", {
       source: "test",
       target: "stage",
       author: ME_GITLAB,
@@ -1514,7 +1514,7 @@ export const SIM_GITLAB = {
       updated: 3 * DAY,
       merged: 3 * DAY,
     }),
-    mr(7006, 203, 102, "Promote develop to test", {
+    mr(7006, 203, 102, "Deploy develop to test", {
       source: "develop",
       target: "test",
       author: OMAR_GITLAB,
@@ -1523,7 +1523,7 @@ export const SIM_GITLAB = {
       updated: 1 * DAY,
       merged: 1 * DAY,
     }),
-    mr(7007, 301, 101, "Promote stage to master", {
+    mr(7007, 301, 101, "Deploy stage to master", {
       source: "stage",
       target: "master",
       author: ME_GITLAB,
@@ -1575,13 +1575,23 @@ export const SIM_GITLAB = {
       updated: 7 * HOUR,
       description: "Writes an audit entry whenever a role is granted or taken.",
     }),
-    mr(7012, 322, 101, "Promote develop to test", {
+    mr(7012, 322, 101, "Deploy develop to test", {
       source: "develop",
       target: "test",
       author: OMAR_GITLAB,
       reviewers: [],
       created: 4 * HOUR,
       updated: 4 * HOUR,
+    }),
+    // Against the flow: what was fixed on test, brought back to develop.
+    mr(7013, 314, 101, "Merge test down to develop", {
+      source: "test",
+      target: "develop",
+      author: ME_GITLAB,
+      reviewers: [],
+      created: 50 * HOUR,
+      updated: 2 * DAY,
+      merged: 2 * DAY,
     }),
   ] as SimMergeRequest[],
 
@@ -1687,7 +1697,7 @@ export const SIM_GITLAB = {
       id: 9103,
       action_name: "accepted",
       target_type: "MergeRequest",
-      target_title: "Promote test to stage",
+      target_title: "Deploy test to stage",
       created_at: iso(3 * DAY),
       project_id: 101,
     },

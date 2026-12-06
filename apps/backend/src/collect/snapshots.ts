@@ -169,7 +169,7 @@ export const codeKnowledgeSchema = z.object({
       touched: z.array(z.tuple([z.number().int(), z.string()])),
     })
   ),
-  /** Merged in the time read, promotions left out. */
+  /** Merged in the time read, Deployments and merges down left out. */
   merged: z.array(reviewedChangeSchema),
   open: z.array(reviewedChangeSchema),
 });

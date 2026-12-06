@@ -26,6 +26,14 @@ export const mergeRequestApprovalsSchema = z.object({
 });
 export type MergeRequestApprovals = z.infer<typeof mergeRequestApprovalsSchema>;
 
+/**
+ * What a merge of one Environment's branch into another is. The team's words:
+ * a Deployment goes up the Deployment Paths (develop into test), a Merge down
+ * comes back against them (test into develop).
+ */
+export const environmentMergeSchema = z.enum(["deployment", "merge_down"]);
+export type EnvironmentMerge = z.infer<typeof environmentMergeSchema>;
+
 export const mergeRequestSchema = z.object({
   id: z.number().int(),
   iid: z.number().int(),
@@ -59,8 +67,12 @@ export const mergeRequestSchema = z.object({
   updatedAt: timestampSchema,
   mergedAt: timestampSchema.nullable(),
   issueKeys: z.array(z.string()),
-  /** True when it merges one Environment branch into another. */
-  isPromotion: z.boolean(),
+  /**
+   * Set when it merges one Environment's branch into another: a Deployment
+   * up the Deployment Paths, a Merge down against them. Null for every other
+   * Merge Request, two Environments no path leads between included.
+   */
+  environmentMerge: environmentMergeSchema.nullable(),
   /** No activity for longer than the stale threshold. Open ones only. */
   stale: z.boolean(),
 });

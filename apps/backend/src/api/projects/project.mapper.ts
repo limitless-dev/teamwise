@@ -9,7 +9,7 @@ import type { Prisma } from "../../generated/prisma/client";
 
 export const repositoryInclude = {
   environments: { orderBy: { position: "asc" } },
-  promotionPaths: { include: { source: true, target: true } },
+  deploymentPaths: { include: { source: true, target: true } },
 } satisfies Prisma.RepositoryInclude;
 
 export const projectDetailInclude = {
@@ -63,7 +63,7 @@ export function toRepository(row: RepositoryRow): Repository {
       position: environment.position,
     })),
     // In flow order: by where the path starts, then by where it ends.
-    promotionPaths: [...row.promotionPaths]
+    deploymentPaths: [...row.deploymentPaths]
       .sort(
         (a, b) =>
           a.source.position - b.source.position ||

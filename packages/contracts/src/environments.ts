@@ -56,12 +56,12 @@ export const gapSideSchema = z.object({
 export type GapSide = z.infer<typeof gapSideSchema>;
 
 export const gapSchema = z.object({
-  promotionPathId: idSchema,
+  deploymentPathId: idSchema,
   sourceEnvironmentId: idSchema,
   targetEnvironmentId: idSchema,
-  /** In the source, not yet in the target: what a promotion would move. */
+  /** In the source, not yet in the target: what a Deployment would move. */
   ahead: gapSideSchema.nullable(),
-  /** In the target, not in the source: such as a hotfix never merged back. */
+  /** In the target, not in the source: such as a hotfix never merged down. */
   behind: gapSideSchema.nullable(),
   /** Why the Gap could not be measured. Null when it could. */
   problem: z.string().nullable(),

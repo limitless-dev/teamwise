@@ -35,7 +35,7 @@ function mergeRequest(over: Partial<MergeRequest> = {}): MergeRequest {
     updatedAt: "2026-12-02T09:00:00Z",
     mergedAt: null,
     issueKeys: ["ATLAS-1"],
-    isPromotion: false,
+    environmentMerge: null,
     stale: false,
     ...over,
   };

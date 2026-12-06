@@ -216,7 +216,7 @@ describe("Settings API", () => {
     expect(checked.body.verifiedAt).not.toBeNull();
   });
 
-  it("sets up Environments and Promotion Paths in one step", async () => {
+  it("sets up Environments and Deployment Paths in one step", async () => {
     const response = await call<Repository>(
       "PUT",
       `/repositories/${backend.id}/flow`,
@@ -235,7 +235,7 @@ describe("Settings API", () => {
     expect(
       response.body.environments.filter((e) => e.isProduction)
     ).toHaveLength(1);
-    expect(response.body.promotionPaths).toHaveLength(5);
+    expect(response.body.deploymentPaths).toHaveLength(5);
     backend = response.body;
   });
 
@@ -255,7 +255,7 @@ describe("Settings API", () => {
           { name: "stage", branch: "stage" },
           { name: "master", branch: "master", isProduction: true },
         ],
-        promotionPaths: [
+        deploymentPaths: [
           { source: "develop", target: "test" },
           { source: "test", target: "stage" },
           { source: "stage", target: "master" },
@@ -273,9 +273,9 @@ describe("Settings API", () => {
       position: 0,
     });
     expect(response.body.environments.some((e) => e.id === pocId)).toBe(false);
-    expect(response.body.promotionPaths).toHaveLength(4);
+    expect(response.body.deploymentPaths).toHaveLength(4);
     const ids = new Set(response.body.environments.map((e) => e.id));
-    for (const path of response.body.promotionPaths) {
+    for (const path of response.body.deploymentPaths) {
       expect(ids.has(path.sourceEnvironmentId)).toBe(true);
       expect(ids.has(path.targetEnvironmentId)).toBe(true);
     }
@@ -284,7 +284,7 @@ describe("Settings API", () => {
   it("refuses a flow whose paths name unknown Environments", async () => {
     const response = await call("PUT", `/repositories/${backend.id}/flow`, {
       environments: [{ name: "develop", branch: "develop" }],
-      promotionPaths: [{ source: "develop", target: "nowhere" }],
+      deploymentPaths: [{ source: "develop", target: "nowhere" }],
     });
 
     expect(response.status).toBe(422);

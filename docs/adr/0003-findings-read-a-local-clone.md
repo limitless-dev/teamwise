@@ -4,7 +4,7 @@
 
 ## Context
 
-The Findings (technical debt, where bugs come from, who knows which Area, how risky a Promotion is) need the whole history of a Repository: every change, the files it touched, who wrote it, and the files as they stand. Until now teamwise read GitLab only through its API (ADR 0002), which answers one commit or one file at a time and has no list of the files a commit changed without a call per commit.
+The Findings (technical debt, where bugs come from, who knows which Area, how risky a Deployment is) need the whole history of a Repository: every change, the files it touched, who wrote it, and the files as they stand. Until now teamwise read GitLab only through its API (ADR 0002), which answers one commit or one file at a time and has no list of the files a commit changed without a call per commit.
 
 ## Decision
 

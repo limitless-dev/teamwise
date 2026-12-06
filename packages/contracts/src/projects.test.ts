@@ -31,7 +31,7 @@ describe("repositoryFlowInputSchema", () => {
         { name: "master", branch: "master" },
         { name: "preprod", branch: "preprod" },
       ],
-      promotionPaths: [
+      deploymentPaths: [
         { source: "master", target: "preprod" },
         { source: "preprod", target: "master" },
       ],
@@ -47,7 +47,7 @@ describe("repositoryFlowInputSchema", () => {
         { name: "stage", branch: "staging" },
         { name: "uat", branch: "stage" },
       ],
-      promotionPaths: [],
+      deploymentPaths: [],
     });
 
     expect(messages(result)).toEqual([
@@ -62,7 +62,7 @@ describe("repositoryFlowInputSchema", () => {
         { name: "a", branch: "a", isProduction: true },
         { name: "b", branch: "b", isProduction: true },
       ],
-      promotionPaths: [],
+      deploymentPaths: [],
     });
 
     expect(messages(result)).toEqual([
@@ -76,7 +76,7 @@ describe("repositoryFlowInputSchema", () => {
         { name: "develop", branch: "develop" },
         { name: "test", branch: "test" },
       ],
-      promotionPaths: [
+      deploymentPaths: [
         { source: "develop", target: "nowhere" },
         { source: "test", target: "test" },
         { source: "develop", target: "test" },
@@ -85,9 +85,9 @@ describe("repositoryFlowInputSchema", () => {
     });
 
     expect(messages(result)).toEqual([
-      "promotionPaths.0.target: This is not one of the Environments above",
-      "promotionPaths.1.target: A path needs two different Environments",
-      "promotionPaths.3.target: This path is listed twice",
+      "deploymentPaths.0.target: This is not one of the Environments above",
+      "deploymentPaths.1.target: A path needs two different Environments",
+      "deploymentPaths.3.target: This path is listed twice",
     ]);
   });
 });

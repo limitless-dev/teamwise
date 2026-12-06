@@ -88,8 +88,8 @@ const RULES = [
   "You work inside teamwise, a dashboard a software team lead uses to follow their projects in Jira and GitLab.",
   "Use only the data you are given. If it does not say, say that it does not; never guess or invent an issue, a person or a number.",
   "Name Jira issues by key and Merge Requests by reference (such as atlas/backend!318).",
-  "Vocabulary: a Repository is a GitLab codebase; an Environment is a long-lived branch such as develop or master; a Promotion Path is a pair of Environments changes flow between; a Gap is the commits one Environment has that the other lacks; a Release is a tag marking a production deployment.",
-  "Pipeline results are not proof that something is deployed; do not say something is live.",
+  "Vocabulary: a Repository is a GitLab codebase; an Environment is a long-lived branch such as develop or master; a Deployment Path is a pair of Environments changes flow between; a Deployment is a merge up a Deployment Path (develop into test) and a Merge down a merge back against one (test into develop); a Gap is the commits one Environment has that the other lacks; a Release is a tag marking a Deployment to production.",
+  "A Deployment is a merge and a pipeline result says how its pipeline went; neither is proof of what is running, so do not say something is live.",
 ].join("\n");
 
 /**
@@ -496,7 +496,7 @@ export class AiService {
     }
     return this.writeNote("briefing", "daily", input, book, {
       system: scannable(
-        'Write the lead\'s briefing for today. The opening sentence names the one thing that most needs them. Then up to three groups, in this order, leaving out any that has nothing in it: "## Needs you" for what waits on the lead personally, "## At risk in the team" for work that is in trouble, and "## Waiting to be promoted or released". Leave out whatever is fine. At most 14 lines.'
+        'Write the lead\'s briefing for today. The opening sentence names the one thing that most needs them. Then up to three groups, in this order, leaving out any that has nothing in it: "## Needs you" for what waits on the lead personally, "## At risk in the team" for work that is in trouble, and "## Waiting to be deployed or released". Leave out whatever is fine. At most 14 lines.'
       ),
       user: `Today is ${today()}.\n\n${input || "Nothing has been collected yet."}`,
     });
@@ -1202,7 +1202,7 @@ export class AiService {
       get_environments: {
         label: "Environments",
         description:
-          "Each Repository's Environments with pipeline results, and the Gap along each Promotion Path including the commits waiting.",
+          "Each Repository's Environments with pipeline results, and the Gap along each Deployment Path including the commits waiting.",
         run: async () =>
           environmentsText(await d.environments(), { commits: true }).join(
             "\n"
@@ -1217,7 +1217,7 @@ export class AiService {
       get_releases_and_dates: {
         label: "Releases and timeline",
         description:
-          "Releases per Repository, unreleased commits, Jira versions, and dated events behind and ahead (promotions, sprint dates, due dates).",
+          "Releases per Repository, unreleased commits, Jira versions, and dated events behind and ahead (Deployments, merges down, sprint dates, due dates).",
         run: async () =>
           [
             ...releasesText(await d.releases()),

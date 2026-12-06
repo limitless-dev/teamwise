@@ -8,6 +8,7 @@ import {
 } from "../integrations/gitlab/gitlab.client";
 import type { GitlabMergeRequest } from "../integrations/gitlab/gitlab.schemas";
 import { PARALLEL, type Collected, type Collector } from "./collector";
+import { environmentMerge } from "./environment-merge";
 import {
   mapLimit,
   mergeRequestReference,
@@ -38,7 +39,6 @@ function toMergeRequest(
   repository: WorkspaceRepository,
   findKeys: IssueKeyFinder
 ): MergeRequest {
-  const branches = new Set(repository.environments.map((env) => env.branch));
   const person = (user: { username: string; name?: string | null }) => ({
     username: user.username,
     name: user.name ?? user.username,
@@ -70,8 +70,11 @@ function toMergeRequest(
     updatedAt: toIso(mr.updated_at) ?? now,
     mergedAt: toIso(mr.merged_at),
     issueKeys: findKeys(mr.title, mr.source_branch, mr.description),
-    isPromotion:
-      branches.has(mr.source_branch) && branches.has(mr.target_branch),
+    environmentMerge: environmentMerge(
+      repository,
+      mr.source_branch,
+      mr.target_branch
+    ),
     stale: false,
   };
 }

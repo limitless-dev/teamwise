@@ -169,7 +169,7 @@ export class ConnectionCheckService {
           include: {
             project: { select: { name: true } },
             environments: { orderBy: { position: "asc" } },
-            promotionPaths: { include: { source: true, target: true } },
+            deploymentPaths: { include: { source: true, target: true } },
           },
           orderBy: [{ project: { name: "asc" } }, { name: "asc" }],
         }),
@@ -193,7 +193,7 @@ export class ConnectionCheckService {
             name,
             branch,
           })),
-          promotionPaths: repository.promotionPaths
+          deploymentPaths: repository.deploymentPaths
             .sort(
               (a, b) =>
                 a.source.position - b.source.position ||

@@ -135,12 +135,12 @@ export function RepositoryCard({
               </Badge>
             ))}
           </dd>
-          <dt className="text-muted-foreground pt-0.5">Promotion Paths</dt>
+          <dt className="text-muted-foreground pt-0.5">Deployment Paths</dt>
           <dd className="flex flex-wrap gap-x-4 gap-y-1">
-            {repository.promotionPaths.length === 0 ? (
+            {repository.deploymentPaths.length === 0 ? (
               <span className="text-muted-foreground">None set up.</span>
             ) : (
-              repository.promotionPaths.map((path) => (
+              repository.deploymentPaths.map((path) => (
                 <span
                   key={path.id}
                   className="flex items-center gap-1 whitespace-nowrap"

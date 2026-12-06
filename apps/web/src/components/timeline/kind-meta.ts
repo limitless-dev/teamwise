@@ -1,4 +1,5 @@
 import {
+  ArrowDownToLineIcon,
   ArrowRightLeftIcon,
   CalendarClockIcon,
   FlagIcon,
@@ -46,10 +47,16 @@ export const KIND_META: Record<
     icon: TagIcon,
     tone: "primary",
   },
-  promotion: {
-    label: "Promotion",
-    filterLabel: "Promotions",
+  deployment: {
+    label: "Deployment",
+    filterLabel: "Deployments",
     icon: GitMergeIcon,
+    tone: "info",
+  },
+  merge_down: {
+    label: "Merge down",
+    filterLabel: "Merges down",
+    icon: ArrowDownToLineIcon,
     tone: "info",
   },
   sprint_start: {

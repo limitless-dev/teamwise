@@ -138,11 +138,11 @@ function SideDetail({
 }
 
 /**
- * One Promotion Path: how many commits wait in the source, how long the
+ * One Deployment Path: how many commits wait in the source, how long the
  * oldest has waited, and, kept distinct, any commits that exist only in the
  * target. Opens to list the commits on each side.
  */
-export function PromotionPathRow({
+export function DeploymentPathRow({
   gap,
   source,
   target,
@@ -267,7 +267,7 @@ export function PromotionPathRow({
             <SideDetail
               amber
               title={`Only in ${target}, not in ${source}`}
-              explanation={`Commits made on ${target} that ${source} does not have, such as a hotfix that was never merged back.`}
+              explanation={`Commits made on ${target} that ${source} does not have, such as a hotfix that was never merged down.`}
               side={behind}
               empty={`No commit with a change of its own exists only in ${target}.`}
               issues={issues}

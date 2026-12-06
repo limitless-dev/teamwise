@@ -41,7 +41,7 @@ export type CheckTargets = {
     coverageBranch: string;
     projectName: string;
     environments: Array<{ name: string; branch: string }>;
-    promotionPaths: Array<{
+    deploymentPaths: Array<{
       source: { name: string; branch: string };
       target: { name: string; branch: string };
     }>;
@@ -1163,21 +1163,22 @@ export class ConnectionCheckRunner {
       checks.push({
         ...common,
         id: `${base}.gaps`,
-        label: `${repository.name}: compare Promotion Paths`,
+        label: `${repository.name}: compare Deployment Paths`,
         neededFor: "Gaps between Environments.",
         requires: PROJECT,
         run: async () => {
-          if (repository.promotionPaths.length === 0) {
+          if (repository.deploymentPaths.length === 0) {
             return {
               status: "warn",
-              summary: "No Promotion Paths are set up for this Repository yet.",
+              summary:
+                "No Deployment Paths are set up for this Repository yet.",
               hint: "Add them under Settings > Projects.",
             };
           }
           const lines: string[] = [];
           const broken: string[] = [];
           let last: IntegrationResponse<unknown> | undefined;
-          for (const path of repository.promotionPaths) {
+          for (const path of repository.deploymentPaths) {
             const name = `${path.source.name} → ${path.target.name}`;
             try {
               // Commits in the source that the target does not have yet.
@@ -1201,11 +1202,11 @@ export class ConnectionCheckRunner {
               }
             }
           }
-          const total = repository.promotionPaths.length;
+          const total = repository.deploymentPaths.length;
           if (broken.length > 0) {
             return {
               status: "warn",
-              summary: `${total - broken.length} of ${plural(total, "Promotion Path")} could be compared.`,
+              summary: `${total - broken.length} of ${plural(total, "Deployment Path")} could be compared.`,
               detail: [
                 `Could not compare: ${broken.join(", ")} (a branch is missing).`,
                 ...lines,
@@ -1215,7 +1216,7 @@ export class ConnectionCheckRunner {
             };
           }
           return {
-            summary: `All ${plural(total, "Promotion Path")} compared.`,
+            summary: `All ${plural(total, "Deployment Path")} compared.`,
             detail: `${lines.join("; ")}.`,
             from: last,
           };
@@ -1389,7 +1390,7 @@ export class ConnectionCheckRunner {
         id: `${base}.merge-requests`,
         label: `${repository.name}: Merge Requests`,
         neededFor:
-          "The Merge Request list with the status of each open one, stale ones, their comments, promotions on the timeline and AI summaries.",
+          "The Merge Request list with the status of each open one, stale ones, their comments, Deployments and merges down on the timeline and AI summaries.",
         requires: PROJECT,
         run: async () => {
           const open = await gitlab.listProjectMergeRequests(ref, {

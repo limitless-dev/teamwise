@@ -37,10 +37,10 @@ export function summarise(
     {
       text:
         waiting === 0
-          ? "No Promotion Path has commits waiting"
+          ? "No Deployment Path has commits waiting"
           : waiting === 1
-            ? "1 Promotion Path has commits waiting"
-            : `${waiting} Promotion Paths have commits waiting`,
+            ? "1 Deployment Path has commits waiting"
+            : `${waiting} Deployment Paths have commits waiting`,
       tone: waiting > 0 ? "waiting" : "plain",
     },
     { text: ", ", tone: "plain" },

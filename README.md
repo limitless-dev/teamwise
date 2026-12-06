@@ -11,9 +11,9 @@ A personal dashboard for a team lead: the Projects you lead, their Teams, Jira s
 | Needs my attention   | What is waiting on you (review requests, mentions in GitLab and Jira, to-dos, issues assigned to you), and what in your Projects needs a push (failed pipelines, stale Merge Requests, blocked, stalled and unassigned issues, serious vulnerabilities).   |
 | Sprints and workload | Each active sprint with its issues and progress, the sprint after it, the Backlog, and what each Member is carrying. A story opens onto its Sub-tasks and linked issues; ticked issues can be assigned, given a QA, moved or commented on together.        |
 | Merge Requests       | Open and recently merged Merge Requests across your Repositories.                                                                                                                                                                                          |
-| Environments         | Each Repository's Environments with their latest pipeline result, and the Gap along each Promotion Path in both directions: what is waiting to move, and what exists only downstream.                                                                      |
+| Environments         | Each Repository's Environments with their latest pipeline result, and the Gap along each Deployment Path in both directions: what is waiting to move, and what exists only downstream.                                                                     |
 | Releases             | The tags of each Repository, what each contained, what is on the production branch unreleased, and Jira's versions.                                                                                                                                        |
-| Timeline             | Releases, Promotions, sprint dates and due dates, behind and ahead.                                                                                                                                                                                        |
+| Timeline             | Releases, Deployments, merges down, sprint dates and due dates, behind and ahead.                                                                                                                                                                          |
 | Tests and coverage   | Per Repository, from the newest finished pipeline on its coverage branch: how many tests there are and how they ended, the suites, the failed and slowest tests with the time each took, total test time, pipeline time and coverage, each with its trend. |
 | Vulnerabilities      | GitLab's dependency-scanning findings per Package: open, resolved, dismissed.                                                                                                                                                                              |
 | Ask                  | Questions in plain language, answered by the company's LLM from what teamwise has collected.                                                                                                                                                               |
@@ -76,7 +76,7 @@ Three things are the likeliest to need adjusting, and the connection check has a
 - **QA.** Who tests an issue is read from a Jira user field named "QA", "Tester" or similar, which is separate from the assignee. If yours has another name, put its name or ID in `JIRA_QA_FIELD`; the connection check says which field was found. Without one, issues show their assignee only.
 - **Avatars.** Teamwise reads them with the tokens, and only from the Jira and GitLab addresses in `.env`. If your Jira wants a browser session for avatars, or your GitLab keeps them elsewhere, the row is a warning and people are shown by their initials.
 
-One limit is not a bug: a Gap is measured in commits, so a Promotion made by squash merge leaves the source looking permanently ahead.
+One limit is not a bug: a Gap is measured in commits, so a Deployment made by squash merge leaves the source looking permanently ahead.
 
 ### Certificate errors
 

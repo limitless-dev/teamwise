@@ -8,10 +8,10 @@ import { Card } from "@teamwise/ui";
 
 import { ExternalLink } from "@/components/dashboard/markers";
 
+import { DeploymentPathRow } from "./deployment-path-row";
 import { EnvironmentStrip } from "./environment-strip";
-import { PromotionPathRow } from "./promotion-path-row";
 
-/** One Repository: its Environments, then the Gap along each Promotion Path. */
+/** One Repository: its Environments, then the Gap along each Deployment Path. */
 export function RepositoryEnvironmentsCard({
   projectId,
   repository,
@@ -64,17 +64,17 @@ export function RepositoryEnvironmentsCard({
       {repository.environments.length === 0 ? null : repository.gaps.length ===
         0 ? (
         <p className="text-muted-foreground border-t px-4 py-3 text-sm">
-          No Promotion Path has been measured for this Repository. If none is
+          No Deployment Path has been measured for this Repository. If none is
           defined, {settingsLink("add one in the Project's settings")}.
         </p>
       ) : (
         <ul
-          aria-label="Promotion Paths"
+          aria-label="Deployment Paths"
           className="@container divide-y border-t"
         >
           {repository.gaps.map((gap) => (
-            <PromotionPathRow
-              key={gap.promotionPathId}
+            <DeploymentPathRow
+              key={gap.deploymentPathId}
               gap={gap}
               source={
                 nameById.get(gap.sourceEnvironmentId) ?? "Unknown Environment"

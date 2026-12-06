@@ -41,7 +41,7 @@ function EnvironmentsPage() {
     <Page
       className="max-w-6xl"
       title="Environments"
-      description="How far apart the branches of each Repository are along its Promotion Paths, and what the latest pipeline on each branch said. Teamwise reads branches and pipelines; it cannot see what is running."
+      description="How far apart the branches of each Repository are along its Deployment Paths, and what the latest pipeline on each branch said. Teamwise reads branches and pipelines; it cannot see what is running."
       freshness={view?.freshness}
     >
       {environments.isError ? (
@@ -66,7 +66,7 @@ function EnvironmentsPage() {
             <EmptyTitle>No Repositories to follow yet</EmptyTitle>
             <EmptyDescription>
               Add a Repository to a Project, then define its Environments and
-              the Promotion Paths between them.
+              the Deployment Paths between them.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

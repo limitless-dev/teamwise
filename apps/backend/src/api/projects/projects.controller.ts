@@ -152,7 +152,7 @@ export class ProjectsController {
     return this.service.removeRepository(id);
   }
 
-  /** Replaces the Repository's Environments and Promotion Paths. */
+  /** Replaces the Repository's Environments and Deployment Paths. */
   @Put("repositories/:id/flow")
   replaceFlow(
     @Id() id: string,

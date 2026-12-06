@@ -29,7 +29,7 @@ type Turn = AskMessage & {
 
 const SUGGESTIONS = [
   "What should I look at first today?",
-  "What is waiting to be promoted, and for how long?",
+  "What is waiting to be deployed, and for how long?",
   "Who is carrying the most this sprint?",
   "Which vulnerabilities are still open?",
 ];

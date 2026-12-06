@@ -20,7 +20,7 @@ export type WorkspaceRepository = {
   coverageBranch: string;
   /** In flow order. */
   environments: WorkspaceEnvironment[];
-  promotionPaths: Array<{
+  deploymentPaths: Array<{
     id: string;
     sourceEnvironmentId: string;
     targetEnvironmentId: string;
@@ -73,7 +73,7 @@ export async function loadWorkspace(prisma: PrismaService): Promise<Workspace> {
           orderBy: { name: "asc" },
           include: {
             environments: { orderBy: { position: "asc" } },
-            promotionPaths: { include: { source: true, target: true } },
+            deploymentPaths: { include: { source: true, target: true } },
           },
         },
       },
@@ -116,7 +116,7 @@ export async function loadWorkspace(prisma: PrismaService): Promise<Workspace> {
           branch: environment.branch,
           isProduction: environment.isProduction,
         })),
-        promotionPaths: repository.promotionPaths
+        deploymentPaths: repository.deploymentPaths
           .sort(
             (a, b) =>
               a.source.position - b.source.position ||

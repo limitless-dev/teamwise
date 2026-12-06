@@ -65,7 +65,7 @@ export const jiraSourceInputSchema = z
 export type JiraSourceInput = z.input<typeof jiraSourceInputSchema>;
 export type JiraSourceData = z.output<typeof jiraSourceInputSchema>;
 
-// ── Repositories, Environments, Promotion Paths ─────────────────────────────
+// ── Repositories, Environments, Deployment Paths ─────────────────────────────
 
 const branchName = z
   .string()
@@ -84,12 +84,12 @@ export const environmentSchema = z.object({
 });
 export type Environment = z.infer<typeof environmentSchema>;
 
-export const promotionPathSchema = z.object({
+export const deploymentPathSchema = z.object({
   id: idSchema,
   sourceEnvironmentId: idSchema,
   targetEnvironmentId: idSchema,
 });
-export type PromotionPath = z.infer<typeof promotionPathSchema>;
+export type DeploymentPath = z.infer<typeof deploymentPathSchema>;
 
 export const repositorySchema = z.object({
   id: idSchema,
@@ -104,7 +104,7 @@ export const repositorySchema = z.object({
   /** When GitLab last confirmed this repository exists. Null: never. */
   verifiedAt: timestampSchema.nullable(),
   environments: z.array(environmentSchema),
-  promotionPaths: z.array(promotionPathSchema),
+  deploymentPaths: z.array(deploymentPathSchema),
 });
 export type Repository = z.infer<typeof repositorySchema>;
 
@@ -134,7 +134,7 @@ export type RepositoryUpdate = z.infer<typeof repositoryUpdateSchema>;
 const environmentName = z.string().trim().min(1, "Enter a name").max(60);
 
 /**
- * The whole set of Environments and Promotion Paths of one Repository,
+ * The whole set of Environments and Deployment Paths of one Repository,
  * replaced in one step. Paths refer to Environments by name.
  */
 export const repositoryFlowInputSchema = z
@@ -148,7 +148,7 @@ export const repositoryFlowInputSchema = z
         })
       )
       .max(20),
-    promotionPaths: z
+    deploymentPaths: z
       .array(z.object({ source: environmentName, target: environmentName }))
       .max(60),
   })
@@ -182,7 +182,7 @@ export const repositoryFlowInputSchema = z
       });
     }
     const seen = new Set<string>();
-    value.promotionPaths.forEach((path, index) => {
+    value.deploymentPaths.forEach((path, index) => {
       const source = path.source.toLowerCase();
       const target = path.target.toLowerCase();
       for (const [field, name] of [
@@ -192,7 +192,7 @@ export const repositoryFlowInputSchema = z
         if (!names.has(name)) {
           context.addIssue({
             code: "custom",
-            path: ["promotionPaths", index, field],
+            path: ["deploymentPaths", index, field],
             message: "This is not one of the Environments above",
           });
         }
@@ -200,7 +200,7 @@ export const repositoryFlowInputSchema = z
       if (source === target) {
         context.addIssue({
           code: "custom",
-          path: ["promotionPaths", index, "target"],
+          path: ["deploymentPaths", index, "target"],
           message: "A path needs two different Environments",
         });
       }
@@ -208,7 +208,7 @@ export const repositoryFlowInputSchema = z
       if (seen.has(key)) {
         context.addIssue({
           code: "custom",
-          path: ["promotionPaths", index, "target"],
+          path: ["deploymentPaths", index, "target"],
           message: "This path is listed twice",
         });
       }
@@ -231,7 +231,7 @@ export const STANDARD_FLOW: RepositoryFlowData = {
     { name: "master", branch: "master", isProduction: true },
     { name: "preprod", branch: "preprod", isProduction: false },
   ],
-  promotionPaths: [
+  deploymentPaths: [
     { source: "develop", target: "test" },
     { source: "test", target: "poc" },
     { source: "test", target: "stage" },

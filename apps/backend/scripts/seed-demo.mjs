@@ -42,7 +42,7 @@ const FULL_FLOW = {
   environments: ["develop", "test", "poc", "stage", "master", "preprod"].map(
     (name) => ({ name, branch: name, isProduction: name === "master" })
   ),
-  promotionPaths: [
+  deploymentPaths: [
     { source: "develop", target: "test" },
     { source: "test", target: "poc" },
     { source: "test", target: "stage" },
@@ -55,7 +55,7 @@ const SHORT_FLOW = {
     { name: "develop", branch: "develop", isProduction: false },
     { name: "master", branch: "master", isProduction: true },
   ],
-  promotionPaths: [{ source: "develop", target: "master" }],
+  deploymentPaths: [{ source: "develop", target: "master" }],
 };
 
 const DEMO = {

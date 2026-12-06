@@ -317,7 +317,7 @@ export class ProjectsService {
   }
 
   /**
-   * Replaces a Repository's Environments and Promotion Paths in one step.
+   * Replaces a Repository's Environments and Deployment Paths in one step.
    * An Environment that keeps its name keeps its identity, so history
    * recorded against it later survives an edit of its branch or order.
    */
@@ -342,7 +342,7 @@ export class ProjectsService {
       );
 
       // Paths are rebuilt from scratch; removed Environments go with them.
-      await tx.promotionPath.deleteMany({ where: { repositoryId } });
+      await tx.deploymentPath.deleteMany({ where: { repositoryId } });
       await tx.environment.deleteMany({
         where: {
           repositoryId,
@@ -368,8 +368,8 @@ export class ProjectsService {
         idByName.set(environment.name.toLowerCase(), saved.id);
       }
 
-      await tx.promotionPath.createMany({
-        data: flow.promotionPaths.map((path) => ({
+      await tx.deploymentPath.createMany({
+        data: flow.deploymentPaths.map((path) => ({
           repositoryId,
           sourceEnvironmentId: idByName.get(path.source.toLowerCase())!,
           targetEnvironmentId: idByName.get(path.target.toLowerCase())!,

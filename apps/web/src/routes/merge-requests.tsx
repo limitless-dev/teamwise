@@ -35,6 +35,7 @@ import {
 import { ReviewSuggestions } from "@/components/insights/review-suggestions";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { ENVIRONMENT_MERGE } from "@/components/merge-requests/environment-merge";
 import { MergeRequestTable } from "@/components/merge-requests/merge-request-table";
 import {
   byStatus,
@@ -76,9 +77,15 @@ const FACETS = {
     label: "Marked as",
     of: (mergeRequest) => [
       ...(mergeRequest.stale ? ["Stale"] : []),
-      ...(mergeRequest.isPromotion ? ["Promotion"] : []),
+      ...(mergeRequest.environmentMerge
+        ? [ENVIRONMENT_MERGE[mergeRequest.environmentMerge].label]
+        : []),
     ],
-    order: ["Stale", "Promotion"],
+    order: [
+      "Stale",
+      ENVIRONMENT_MERGE.deployment.label,
+      ENVIRONMENT_MERGE.merge_down.label,
+    ],
   },
 } satisfies Record<string, Facet<MergeRequest>>;
 

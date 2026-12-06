@@ -18,7 +18,7 @@ export const pollingSettingsSchema = z.object({
   mergeRequests: seconds,
   /** Sprint contents of every Jira Source. */
   sprints: seconds,
-  /** Gaps along every Promotion Path. */
+  /** Gaps along every Deployment Path. */
   gaps: seconds,
   /** Release tags. */
   releases: seconds,
@@ -130,7 +130,7 @@ export const POLLING_KINDS: ReadonlyArray<{
   {
     kind: "gaps",
     label: "Gaps",
-    description: "What separates the two Environments of each Promotion Path.",
+    description: "What separates the two Environments of each Deployment Path.",
   },
   {
     kind: "releases",

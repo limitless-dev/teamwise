@@ -4,7 +4,7 @@
 
 ## Context
 
-Every screen needs many reads from Jira and GitLab: one Repository with six Environments and five Promotion Paths takes sixteen GitLab calls for its Gaps alone. The lead wants the data kept current "every minute", wants to see history that the two systems do not keep (a coverage trend), and wants the app to stay usable when one of the systems is slow or down.
+Every screen needs many reads from Jira and GitLab: one Repository with six Environments and five Deployment Paths takes sixteen GitLab calls for its Gaps alone. The lead wants the data kept current "every minute", wants to see history that the two systems do not keep (a coverage trend), and wants the app to stay usable when one of the systems is slow or down.
 
 ## Decision
 

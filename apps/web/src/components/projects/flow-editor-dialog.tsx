@@ -52,7 +52,7 @@ function toFormValues(repository: Repository): RepositoryFlowInput {
         isProduction,
       })
     ),
-    promotionPaths: repository.promotionPaths.map((path) => ({
+    deploymentPaths: repository.deploymentPaths.map((path) => ({
       source: nameById.get(path.sourceEnvironmentId) ?? "",
       target: nameById.get(path.targetEnvironmentId) ?? "",
     })),
@@ -93,7 +93,7 @@ function FlowForm({
   const { control, register, formState } = form;
   const { errors } = formState;
   const environments = useFieldArray({ control, name: "environments" });
-  const paths = useFieldArray({ control, name: "promotionPaths" });
+  const paths = useFieldArray({ control, name: "deploymentPaths" });
   const watched = useWatch({ control, name: "environments" });
   const names = watched
     .map((environment) => environment.name.trim())
@@ -112,12 +112,12 @@ function FlowForm({
     if (!next || next === previous) return;
     setCommittedNames((current) => ({ ...current, [rowId]: next }));
     if (!previous) return;
-    form.getValues("promotionPaths").forEach((path, pathIndex) => {
+    form.getValues("deploymentPaths").forEach((path, pathIndex) => {
       if (path.source === previous) {
-        form.setValue(`promotionPaths.${pathIndex}.source`, next);
+        form.setValue(`deploymentPaths.${pathIndex}.source`, next);
       }
       if (path.target === previous) {
-        form.setValue(`promotionPaths.${pathIndex}.target`, next);
+        form.setValue(`deploymentPaths.${pathIndex}.target`, next);
       }
     });
   };
@@ -126,7 +126,7 @@ function FlowForm({
   const removeEnvironment = (index: number) => {
     const name = form.getValues(`environments.${index}.name`).trim();
     const orphaned = form
-      .getValues("promotionPaths")
+      .getValues("deploymentPaths")
       .flatMap((path, pathIndex) =>
         path.source === name || path.target === name ? [pathIndex] : []
       );
@@ -140,7 +140,7 @@ function FlowForm({
       onError: (error) => {
         applyServerError(error, form.setError, [
           "environments",
-          "promotionPaths",
+          "deploymentPaths",
         ]);
       },
     });
@@ -168,7 +168,7 @@ function FlowForm({
       <DialogHeader>
         <DialogTitle>Environments of {repository.name}</DialogTitle>
         <DialogDescription>
-          Each Environment is one long-lived branch. Promotion Paths say which
+          Each Environment is one long-lived branch. Deployment Paths say which
           way changes are expected to move between them.
         </DialogDescription>
       </DialogHeader>
@@ -316,18 +316,18 @@ function FlowForm({
 
         <section className="flex flex-col gap-3">
           <SectionTitle
-            title="Promotion Paths"
+            title="Deployment Paths"
             help="A path from A to B means changes on A are expected to be merged into B. Add both directions where hotfixes travel back."
           />
           {paths.fields.length === 0 ? (
             <p className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
-              No Promotion Paths yet. Without them teamwise cannot show what is
+              No Deployment Paths yet. Without them teamwise cannot show what is
               waiting between Environments.
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
               {paths.fields.map((field, index) => {
-                const rowErrors = errors.promotionPaths?.[index];
+                const rowErrors = errors.deploymentPaths?.[index];
                 return (
                   <li
                     key={field.id}
@@ -335,7 +335,7 @@ function FlowForm({
                   >
                     <Controller
                       control={control}
-                      name={`promotionPaths.${index}.source`}
+                      name={`deploymentPaths.${index}.source`}
                       render={({ field }) => (
                         <SelectInput
                           ref={field.ref}
@@ -359,7 +359,7 @@ function FlowForm({
                     />
                     <Controller
                       control={control}
-                      name={`promotionPaths.${index}.target`}
+                      name={`deploymentPaths.${index}.target`}
                       render={({ field }) => (
                         <SelectInput
                           ref={field.ref}
@@ -409,7 +409,7 @@ function FlowForm({
               }}
             >
               <PlusIcon data-icon="inline-start" />
-              Add a Promotion Path
+              Add a Deployment Path
             </Button>
           </div>
         </section>

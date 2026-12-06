@@ -132,7 +132,7 @@ function ProjectPage() {
       id: repository.id,
       title: `Remove ${repository.name}?`,
       description:
-        "Its Environments and Promotion Paths are removed from teamwise too. Nothing changes in GitLab.",
+        "Its Environments and Deployment Paths are removed from teamwise too. Nothing changes in GitLab.",
       confirmLabel: "Remove Repository",
     });
   };
@@ -232,7 +232,7 @@ function ProjectPage() {
 
       <Section
         title="Repositories"
-        description="The GitLab codebases of this Project. Each has its own Environments and Promotion Paths."
+        description="The GitLab codebases of this Project. Each has its own Environments and Deployment Paths."
         action={
           <AddButton
             label="Add a Repository"

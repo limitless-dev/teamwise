@@ -29,24 +29,28 @@ A proposed change to a **Repository** awaiting review and merge.
 _Avoid_: PR, pull request
 
 **Environment**:
-A stage a **Repository** is deployed to, identified by one long-lived branch. Teamwise knows an **Environment** only through that branch and its pipeline result, never through the running deployment itself.
-_Avoid_: Stage, env branch, deployment
+A stage a **Repository** runs on, identified by one long-lived branch. Teamwise knows an **Environment** only through that branch and its pipeline result, never through what is running there. Along the **Deployment Paths** one **Environment** is lower (develop) and the next upper (test).
+_Avoid_: Stage, env branch
 
-**Promotion Path**:
-A directed pair of **Environments** in one **Repository** along which changes are expected to flow by merge, such as develop to test. Each **Repository** defines its own.
-_Avoid_: Flow, pipeline, merge route
+**Deployment Path**:
+A directed pair of **Environments** in one **Repository** along which changes are expected to flow by merge, from the lower to the upper, such as develop to test. Each **Repository** defines its own.
+_Avoid_: Promotion Path, flow, pipeline, merge route
 
 **Gap**:
-The changes present in one **Environment** but absent from the other on a **Promotion Path**, measured in either direction. A merge commit carries no change of its own and is not counted.
+The changes present in one **Environment** but absent from the other on a **Deployment Path**, measured in either direction. A merge commit carries no change of its own and is not counted.
 _Avoid_: Diff, drift, distance
 
-**Promotion**:
-A merge of one **Environment**'s branch into another along a **Promotion Path**. Teamwise knows of a **Promotion** only when it was made through a **Merge Request**.
-_Avoid_: Deployment, rollout
+**Deployment**:
+A merge of a lower **Environment**'s branch up into an upper one, the way the **Deployment Paths** lead, such as develop into test. It is the team's word for that merge and teamwise means no more by it: how the pipeline went afterwards is a pipeline result, and what is running is outside what teamwise can know. Teamwise knows of a **Deployment** only when it was made through a **Merge Request**.
+_Avoid_: Promotion, rollout
+
+**Merge down**:
+A merge of an upper **Environment**'s branch back into a lower one, against the **Deployment Paths**, such as test into develop: to resolve conflicts, or to bring back a **Fix** made straight on the upper one. Teamwise knows of a **Merge down** only when it was made through a **Merge Request**. A merge between two **Environments** no path leads between is neither.
+_Avoid_: Back-merge, down merge, backport, sync
 
 **Release**:
-A tag on a **Repository** marking a deployment to production.
-_Avoid_: Version, Jira version, deployment
+A tag on a **Repository** marking a **Deployment** to production.
+_Avoid_: Version, Jira version
 
 **Package**:
 One dependency manifest inside a **Repository** (for example a single `package.json` or `pom.xml`). A **Repository** may hold several.
@@ -78,7 +82,7 @@ _Avoid_: Action item, improvement, goal
 
 **Fix**:
 A change that names the key of a Jira issue of type Bug. The files it touched are where the bug lived; the earlier change to the same lines is its probable origin, which is said of a change, never of a person.
-_Avoid_: Bugfix, patch, hotfix (a **Fix** made straight on a late **Environment**)
+_Avoid_: Bugfix, patch, hotfix (a **Fix** made straight on an upper **Environment**)
 
 **Knowledge** (of an **Area**):
 What a person can be expected to know of an **Area**: the lines they wrote that still stand and how recently they worked there, with reviewing changes there counting for part. It fades after a year without touching the **Area**. An **Area** has a single owner when one **Member** holds most of it and nobody else a meaningful share; it is orphaned when those who held it have **Left**.
