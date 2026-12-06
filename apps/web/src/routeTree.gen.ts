@@ -8,451 +8,451 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from "./routes/__root";
-import { Route as ActivityRouteImport } from "./routes/activity";
-import { Route as AskRouteImport } from "./routes/ask";
-import { Route as ConnectionCheckRouteImport } from "./routes/connection-check";
-import { Route as EnvironmentsRouteImport } from "./routes/environments";
-import { Route as IndexRouteImport } from "./routes/index";
-import { Route as InsightsDebtRouteImport } from "./routes/insights/debt";
-import { Route as InsightsKnowledgeRouteImport } from "./routes/insights/knowledge";
-import { Route as MergeRequestsRouteImport } from "./routes/merge-requests";
-import { Route as ReleasesRouteImport } from "./routes/releases";
-import { Route as SettingsAiRouteImport } from "./routes/settings/ai";
-import { Route as SettingsAreasRouteImport } from "./routes/settings/areas";
-import { Route as SettingsAuthorsRouteImport } from "./routes/settings/authors";
-import { Route as SettingsMembersRouteImport } from "./routes/settings/members";
-import { Route as SettingsProjectsProjectIdRouteImport } from "./routes/settings/projects/$projectId";
-import { Route as SettingsProjectsIndexRouteImport } from "./routes/settings/projects/index";
-import { Route as SettingsRefreshRouteImport } from "./routes/settings/refresh";
-import { Route as SetupRouteImport } from "./routes/setup";
-import { Route as SprintsRouteImport } from "./routes/sprints";
-import { Route as TestsRouteImport } from "./routes/tests";
-import { Route as TimelineRouteImport } from "./routes/timeline";
-import { Route as VulnerabilitiesRouteImport } from "./routes/vulnerabilities";
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as ActivityRouteImport } from './routes/activity'
+import { Route as AskRouteImport } from './routes/ask'
+import { Route as ConnectionCheckRouteImport } from './routes/connection-check'
+import { Route as EnvironmentsRouteImport } from './routes/environments'
+import { Route as MergeRequestsRouteImport } from './routes/merge-requests'
+import { Route as ReleasesRouteImport } from './routes/releases'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as SprintsRouteImport } from './routes/sprints'
+import { Route as TestsRouteImport } from './routes/tests'
+import { Route as TimelineRouteImport } from './routes/timeline'
+import { Route as VulnerabilitiesRouteImport } from './routes/vulnerabilities'
+import { Route as InsightsDebtRouteImport } from './routes/insights/debt'
+import { Route as InsightsKnowledgeRouteImport } from './routes/insights/knowledge'
+import { Route as SettingsAiRouteImport } from './routes/settings/ai'
+import { Route as SettingsAreasRouteImport } from './routes/settings/areas'
+import { Route as SettingsAuthorsRouteImport } from './routes/settings/authors'
+import { Route as SettingsMembersRouteImport } from './routes/settings/members'
+import { Route as SettingsRefreshRouteImport } from './routes/settings/refresh'
+import { Route as SettingsProjectsIndexRouteImport } from './routes/settings/projects/index'
+import { Route as SettingsProjectsProjectIdRouteImport } from './routes/settings/projects/$projectId'
 
 const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const ActivityRoute = ActivityRouteImport.update({
-  id: "/activity",
-  path: "/activity",
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const AskRoute = AskRouteImport.update({
-  id: "/ask",
-  path: "/ask",
+  id: '/ask',
+  path: '/ask',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const ConnectionCheckRoute = ConnectionCheckRouteImport.update({
-  id: "/connection-check",
-  path: "/connection-check",
+  id: '/connection-check',
+  path: '/connection-check',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const EnvironmentsRoute = EnvironmentsRouteImport.update({
-  id: "/environments",
-  path: "/environments",
+  id: '/environments',
+  path: '/environments',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const MergeRequestsRoute = MergeRequestsRouteImport.update({
-  id: "/merge-requests",
-  path: "/merge-requests",
+  id: '/merge-requests',
+  path: '/merge-requests',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const ReleasesRoute = ReleasesRouteImport.update({
-  id: "/releases",
-  path: "/releases",
+  id: '/releases',
+  path: '/releases',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SetupRoute = SetupRouteImport.update({
-  id: "/setup",
-  path: "/setup",
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SprintsRoute = SprintsRouteImport.update({
-  id: "/sprints",
-  path: "/sprints",
+  id: '/sprints',
+  path: '/sprints',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const TestsRoute = TestsRouteImport.update({
-  id: "/tests",
-  path: "/tests",
+  id: '/tests',
+  path: '/tests',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const TimelineRoute = TimelineRouteImport.update({
-  id: "/timeline",
-  path: "/timeline",
+  id: '/timeline',
+  path: '/timeline',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const VulnerabilitiesRoute = VulnerabilitiesRouteImport.update({
-  id: "/vulnerabilities",
-  path: "/vulnerabilities",
+  id: '/vulnerabilities',
+  path: '/vulnerabilities',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const InsightsDebtRoute = InsightsDebtRouteImport.update({
-  id: "/insights/debt",
-  path: "/insights/debt",
+  id: '/insights/debt',
+  path: '/insights/debt',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const InsightsKnowledgeRoute = InsightsKnowledgeRouteImport.update({
-  id: "/insights/knowledge",
-  path: "/insights/knowledge",
+  id: '/insights/knowledge',
+  path: '/insights/knowledge',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsAiRoute = SettingsAiRouteImport.update({
-  id: "/settings/ai",
-  path: "/settings/ai",
+  id: '/settings/ai',
+  path: '/settings/ai',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsAreasRoute = SettingsAreasRouteImport.update({
-  id: "/settings/areas",
-  path: "/settings/areas",
+  id: '/settings/areas',
+  path: '/settings/areas',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsAuthorsRoute = SettingsAuthorsRouteImport.update({
-  id: "/settings/authors",
-  path: "/settings/authors",
+  id: '/settings/authors',
+  path: '/settings/authors',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsMembersRoute = SettingsMembersRouteImport.update({
-  id: "/settings/members",
-  path: "/settings/members",
+  id: '/settings/members',
+  path: '/settings/members',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsRefreshRoute = SettingsRefreshRouteImport.update({
-  id: "/settings/refresh",
-  path: "/settings/refresh",
+  id: '/settings/refresh',
+  path: '/settings/refresh',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsProjectsIndexRoute = SettingsProjectsIndexRouteImport.update({
-  id: "/settings/projects/",
-  path: "/settings/projects/",
+  id: '/settings/projects/',
+  path: '/settings/projects/',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const SettingsProjectsProjectIdRoute =
   SettingsProjectsProjectIdRouteImport.update({
-    id: "/settings/projects/$projectId",
-    path: "/settings/projects/$projectId",
+    id: '/settings/projects/$projectId',
+    path: '/settings/projects/$projectId',
     getParentRoute: () => rootRouteImport,
-  } as any);
+  } as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute;
-  "/activity": typeof ActivityRoute;
-  "/ask": typeof AskRoute;
-  "/connection-check": typeof ConnectionCheckRoute;
-  "/environments": typeof EnvironmentsRoute;
-  "/merge-requests": typeof MergeRequestsRoute;
-  "/releases": typeof ReleasesRoute;
-  "/setup": typeof SetupRoute;
-  "/sprints": typeof SprintsRoute;
-  "/tests": typeof TestsRoute;
-  "/timeline": typeof TimelineRoute;
-  "/vulnerabilities": typeof VulnerabilitiesRoute;
-  "/insights/debt": typeof InsightsDebtRoute;
-  "/insights/knowledge": typeof InsightsKnowledgeRoute;
-  "/settings/ai": typeof SettingsAiRoute;
-  "/settings/areas": typeof SettingsAreasRoute;
-  "/settings/authors": typeof SettingsAuthorsRoute;
-  "/settings/members": typeof SettingsMembersRoute;
-  "/settings/refresh": typeof SettingsRefreshRoute;
-  "/settings/projects/$projectId": typeof SettingsProjectsProjectIdRoute;
-  "/settings/projects/": typeof SettingsProjectsIndexRoute;
+  '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
+  '/ask': typeof AskRoute
+  '/connection-check': typeof ConnectionCheckRoute
+  '/environments': typeof EnvironmentsRoute
+  '/merge-requests': typeof MergeRequestsRoute
+  '/releases': typeof ReleasesRoute
+  '/setup': typeof SetupRoute
+  '/sprints': typeof SprintsRoute
+  '/tests': typeof TestsRoute
+  '/timeline': typeof TimelineRoute
+  '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/insights/debt': typeof InsightsDebtRoute
+  '/insights/knowledge': typeof InsightsKnowledgeRoute
+  '/settings/ai': typeof SettingsAiRoute
+  '/settings/areas': typeof SettingsAreasRoute
+  '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/refresh': typeof SettingsRefreshRoute
+  '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
+  '/settings/projects/': typeof SettingsProjectsIndexRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute;
-  "/activity": typeof ActivityRoute;
-  "/ask": typeof AskRoute;
-  "/connection-check": typeof ConnectionCheckRoute;
-  "/environments": typeof EnvironmentsRoute;
-  "/merge-requests": typeof MergeRequestsRoute;
-  "/releases": typeof ReleasesRoute;
-  "/setup": typeof SetupRoute;
-  "/sprints": typeof SprintsRoute;
-  "/tests": typeof TestsRoute;
-  "/timeline": typeof TimelineRoute;
-  "/vulnerabilities": typeof VulnerabilitiesRoute;
-  "/insights/debt": typeof InsightsDebtRoute;
-  "/insights/knowledge": typeof InsightsKnowledgeRoute;
-  "/settings/ai": typeof SettingsAiRoute;
-  "/settings/areas": typeof SettingsAreasRoute;
-  "/settings/authors": typeof SettingsAuthorsRoute;
-  "/settings/members": typeof SettingsMembersRoute;
-  "/settings/refresh": typeof SettingsRefreshRoute;
-  "/settings/projects/$projectId": typeof SettingsProjectsProjectIdRoute;
-  "/settings/projects": typeof SettingsProjectsIndexRoute;
+  '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
+  '/ask': typeof AskRoute
+  '/connection-check': typeof ConnectionCheckRoute
+  '/environments': typeof EnvironmentsRoute
+  '/merge-requests': typeof MergeRequestsRoute
+  '/releases': typeof ReleasesRoute
+  '/setup': typeof SetupRoute
+  '/sprints': typeof SprintsRoute
+  '/tests': typeof TestsRoute
+  '/timeline': typeof TimelineRoute
+  '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/insights/debt': typeof InsightsDebtRoute
+  '/insights/knowledge': typeof InsightsKnowledgeRoute
+  '/settings/ai': typeof SettingsAiRoute
+  '/settings/areas': typeof SettingsAreasRoute
+  '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/refresh': typeof SettingsRefreshRoute
+  '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
+  '/settings/projects': typeof SettingsProjectsIndexRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport;
-  "/": typeof IndexRoute;
-  "/activity": typeof ActivityRoute;
-  "/ask": typeof AskRoute;
-  "/connection-check": typeof ConnectionCheckRoute;
-  "/environments": typeof EnvironmentsRoute;
-  "/merge-requests": typeof MergeRequestsRoute;
-  "/releases": typeof ReleasesRoute;
-  "/setup": typeof SetupRoute;
-  "/sprints": typeof SprintsRoute;
-  "/tests": typeof TestsRoute;
-  "/timeline": typeof TimelineRoute;
-  "/vulnerabilities": typeof VulnerabilitiesRoute;
-  "/insights/debt": typeof InsightsDebtRoute;
-  "/insights/knowledge": typeof InsightsKnowledgeRoute;
-  "/settings/ai": typeof SettingsAiRoute;
-  "/settings/areas": typeof SettingsAreasRoute;
-  "/settings/authors": typeof SettingsAuthorsRoute;
-  "/settings/members": typeof SettingsMembersRoute;
-  "/settings/refresh": typeof SettingsRefreshRoute;
-  "/settings/projects/$projectId": typeof SettingsProjectsProjectIdRoute;
-  "/settings/projects/": typeof SettingsProjectsIndexRoute;
+  __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
+  '/ask': typeof AskRoute
+  '/connection-check': typeof ConnectionCheckRoute
+  '/environments': typeof EnvironmentsRoute
+  '/merge-requests': typeof MergeRequestsRoute
+  '/releases': typeof ReleasesRoute
+  '/setup': typeof SetupRoute
+  '/sprints': typeof SprintsRoute
+  '/tests': typeof TestsRoute
+  '/timeline': typeof TimelineRoute
+  '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/insights/debt': typeof InsightsDebtRoute
+  '/insights/knowledge': typeof InsightsKnowledgeRoute
+  '/settings/ai': typeof SettingsAiRoute
+  '/settings/areas': typeof SettingsAreasRoute
+  '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/refresh': typeof SettingsRefreshRoute
+  '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
+  '/settings/projects/': typeof SettingsProjectsIndexRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath;
+  fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | "/"
-    | "/activity"
-    | "/ask"
-    | "/connection-check"
-    | "/environments"
-    | "/merge-requests"
-    | "/releases"
-    | "/setup"
-    | "/sprints"
-    | "/tests"
-    | "/timeline"
-    | "/vulnerabilities"
-    | "/insights/debt"
-    | "/insights/knowledge"
-    | "/settings/ai"
-    | "/settings/areas"
-    | "/settings/authors"
-    | "/settings/members"
-    | "/settings/refresh"
-    | "/settings/projects/$projectId"
-    | "/settings/projects/";
-  fileRoutesByTo: FileRoutesByTo;
+    | '/'
+    | '/activity'
+    | '/ask'
+    | '/connection-check'
+    | '/environments'
+    | '/merge-requests'
+    | '/releases'
+    | '/setup'
+    | '/sprints'
+    | '/tests'
+    | '/timeline'
+    | '/vulnerabilities'
+    | '/insights/debt'
+    | '/insights/knowledge'
+    | '/settings/ai'
+    | '/settings/areas'
+    | '/settings/authors'
+    | '/settings/members'
+    | '/settings/refresh'
+    | '/settings/projects/$projectId'
+    | '/settings/projects/'
+  fileRoutesByTo: FileRoutesByTo
   to:
-    | "/"
-    | "/activity"
-    | "/ask"
-    | "/connection-check"
-    | "/environments"
-    | "/merge-requests"
-    | "/releases"
-    | "/setup"
-    | "/sprints"
-    | "/tests"
-    | "/timeline"
-    | "/vulnerabilities"
-    | "/insights/debt"
-    | "/insights/knowledge"
-    | "/settings/ai"
-    | "/settings/areas"
-    | "/settings/authors"
-    | "/settings/members"
-    | "/settings/refresh"
-    | "/settings/projects/$projectId"
-    | "/settings/projects";
+    | '/'
+    | '/activity'
+    | '/ask'
+    | '/connection-check'
+    | '/environments'
+    | '/merge-requests'
+    | '/releases'
+    | '/setup'
+    | '/sprints'
+    | '/tests'
+    | '/timeline'
+    | '/vulnerabilities'
+    | '/insights/debt'
+    | '/insights/knowledge'
+    | '/settings/ai'
+    | '/settings/areas'
+    | '/settings/authors'
+    | '/settings/members'
+    | '/settings/refresh'
+    | '/settings/projects/$projectId'
+    | '/settings/projects'
   id:
-    | "__root__"
-    | "/"
-    | "/activity"
-    | "/ask"
-    | "/connection-check"
-    | "/environments"
-    | "/merge-requests"
-    | "/releases"
-    | "/setup"
-    | "/sprints"
-    | "/tests"
-    | "/timeline"
-    | "/vulnerabilities"
-    | "/insights/debt"
-    | "/insights/knowledge"
-    | "/settings/ai"
-    | "/settings/areas"
-    | "/settings/authors"
-    | "/settings/members"
-    | "/settings/refresh"
-    | "/settings/projects/$projectId"
-    | "/settings/projects/";
-  fileRoutesById: FileRoutesById;
+    | '__root__'
+    | '/'
+    | '/activity'
+    | '/ask'
+    | '/connection-check'
+    | '/environments'
+    | '/merge-requests'
+    | '/releases'
+    | '/setup'
+    | '/sprints'
+    | '/tests'
+    | '/timeline'
+    | '/vulnerabilities'
+    | '/insights/debt'
+    | '/insights/knowledge'
+    | '/settings/ai'
+    | '/settings/areas'
+    | '/settings/authors'
+    | '/settings/members'
+    | '/settings/refresh'
+    | '/settings/projects/$projectId'
+    | '/settings/projects/'
+  fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute;
-  ActivityRoute: typeof ActivityRoute;
-  AskRoute: typeof AskRoute;
-  ConnectionCheckRoute: typeof ConnectionCheckRoute;
-  EnvironmentsRoute: typeof EnvironmentsRoute;
-  MergeRequestsRoute: typeof MergeRequestsRoute;
-  ReleasesRoute: typeof ReleasesRoute;
-  SetupRoute: typeof SetupRoute;
-  SprintsRoute: typeof SprintsRoute;
-  TestsRoute: typeof TestsRoute;
-  TimelineRoute: typeof TimelineRoute;
-  VulnerabilitiesRoute: typeof VulnerabilitiesRoute;
-  InsightsDebtRoute: typeof InsightsDebtRoute;
-  InsightsKnowledgeRoute: typeof InsightsKnowledgeRoute;
-  SettingsAiRoute: typeof SettingsAiRoute;
-  SettingsAreasRoute: typeof SettingsAreasRoute;
-  SettingsAuthorsRoute: typeof SettingsAuthorsRoute;
-  SettingsMembersRoute: typeof SettingsMembersRoute;
-  SettingsRefreshRoute: typeof SettingsRefreshRoute;
-  SettingsProjectsProjectIdRoute: typeof SettingsProjectsProjectIdRoute;
-  SettingsProjectsIndexRoute: typeof SettingsProjectsIndexRoute;
+  IndexRoute: typeof IndexRoute
+  ActivityRoute: typeof ActivityRoute
+  AskRoute: typeof AskRoute
+  ConnectionCheckRoute: typeof ConnectionCheckRoute
+  EnvironmentsRoute: typeof EnvironmentsRoute
+  MergeRequestsRoute: typeof MergeRequestsRoute
+  ReleasesRoute: typeof ReleasesRoute
+  SetupRoute: typeof SetupRoute
+  SprintsRoute: typeof SprintsRoute
+  TestsRoute: typeof TestsRoute
+  TimelineRoute: typeof TimelineRoute
+  VulnerabilitiesRoute: typeof VulnerabilitiesRoute
+  InsightsDebtRoute: typeof InsightsDebtRoute
+  InsightsKnowledgeRoute: typeof InsightsKnowledgeRoute
+  SettingsAiRoute: typeof SettingsAiRoute
+  SettingsAreasRoute: typeof SettingsAreasRoute
+  SettingsAuthorsRoute: typeof SettingsAuthorsRoute
+  SettingsMembersRoute: typeof SettingsMembersRoute
+  SettingsRefreshRoute: typeof SettingsRefreshRoute
+  SettingsProjectsProjectIdRoute: typeof SettingsProjectsProjectIdRoute
+  SettingsProjectsIndexRoute: typeof SettingsProjectsIndexRoute
 }
 
-declare module "@tanstack/react-router" {
+declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    "/": {
-      id: "/";
-      path: "/";
-      fullPath: "/";
-      preLoaderRoute: typeof IndexRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/activity": {
-      id: "/activity";
-      path: "/activity";
-      fullPath: "/activity";
-      preLoaderRoute: typeof ActivityRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/ask": {
-      id: "/ask";
-      path: "/ask";
-      fullPath: "/ask";
-      preLoaderRoute: typeof AskRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/connection-check": {
-      id: "/connection-check";
-      path: "/connection-check";
-      fullPath: "/connection-check";
-      preLoaderRoute: typeof ConnectionCheckRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/environments": {
-      id: "/environments";
-      path: "/environments";
-      fullPath: "/environments";
-      preLoaderRoute: typeof EnvironmentsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/merge-requests": {
-      id: "/merge-requests";
-      path: "/merge-requests";
-      fullPath: "/merge-requests";
-      preLoaderRoute: typeof MergeRequestsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/releases": {
-      id: "/releases";
-      path: "/releases";
-      fullPath: "/releases";
-      preLoaderRoute: typeof ReleasesRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/setup": {
-      id: "/setup";
-      path: "/setup";
-      fullPath: "/setup";
-      preLoaderRoute: typeof SetupRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/sprints": {
-      id: "/sprints";
-      path: "/sprints";
-      fullPath: "/sprints";
-      preLoaderRoute: typeof SprintsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/tests": {
-      id: "/tests";
-      path: "/tests";
-      fullPath: "/tests";
-      preLoaderRoute: typeof TestsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/timeline": {
-      id: "/timeline";
-      path: "/timeline";
-      fullPath: "/timeline";
-      preLoaderRoute: typeof TimelineRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/vulnerabilities": {
-      id: "/vulnerabilities";
-      path: "/vulnerabilities";
-      fullPath: "/vulnerabilities";
-      preLoaderRoute: typeof VulnerabilitiesRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/insights/debt": {
-      id: "/insights/debt";
-      path: "/insights/debt";
-      fullPath: "/insights/debt";
-      preLoaderRoute: typeof InsightsDebtRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/insights/knowledge": {
-      id: "/insights/knowledge";
-      path: "/insights/knowledge";
-      fullPath: "/insights/knowledge";
-      preLoaderRoute: typeof InsightsKnowledgeRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/ai": {
-      id: "/settings/ai";
-      path: "/settings/ai";
-      fullPath: "/settings/ai";
-      preLoaderRoute: typeof SettingsAiRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/areas": {
-      id: "/settings/areas";
-      path: "/settings/areas";
-      fullPath: "/settings/areas";
-      preLoaderRoute: typeof SettingsAreasRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/authors": {
-      id: "/settings/authors";
-      path: "/settings/authors";
-      fullPath: "/settings/authors";
-      preLoaderRoute: typeof SettingsAuthorsRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/members": {
-      id: "/settings/members";
-      path: "/settings/members";
-      fullPath: "/settings/members";
-      preLoaderRoute: typeof SettingsMembersRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/refresh": {
-      id: "/settings/refresh";
-      path: "/settings/refresh";
-      fullPath: "/settings/refresh";
-      preLoaderRoute: typeof SettingsRefreshRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/projects/": {
-      id: "/settings/projects/";
-      path: "/settings/projects";
-      fullPath: "/settings/projects/";
-      preLoaderRoute: typeof SettingsProjectsIndexRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/settings/projects/$projectId": {
-      id: "/settings/projects/$projectId";
-      path: "/settings/projects/$projectId";
-      fullPath: "/settings/projects/$projectId";
-      preLoaderRoute: typeof SettingsProjectsProjectIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/activity': {
+      id: '/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof ActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ask': {
+      id: '/ask'
+      path: '/ask'
+      fullPath: '/ask'
+      preLoaderRoute: typeof AskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connection-check': {
+      id: '/connection-check'
+      path: '/connection-check'
+      fullPath: '/connection-check'
+      preLoaderRoute: typeof ConnectionCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/environments': {
+      id: '/environments'
+      path: '/environments'
+      fullPath: '/environments'
+      preLoaderRoute: typeof EnvironmentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/merge-requests': {
+      id: '/merge-requests'
+      path: '/merge-requests'
+      fullPath: '/merge-requests'
+      preLoaderRoute: typeof MergeRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/releases': {
+      id: '/releases'
+      path: '/releases'
+      fullPath: '/releases'
+      preLoaderRoute: typeof ReleasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sprints': {
+      id: '/sprints'
+      path: '/sprints'
+      fullPath: '/sprints'
+      preLoaderRoute: typeof SprintsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tests': {
+      id: '/tests'
+      path: '/tests'
+      fullPath: '/tests'
+      preLoaderRoute: typeof TestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/timeline': {
+      id: '/timeline'
+      path: '/timeline'
+      fullPath: '/timeline'
+      preLoaderRoute: typeof TimelineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vulnerabilities': {
+      id: '/vulnerabilities'
+      path: '/vulnerabilities'
+      fullPath: '/vulnerabilities'
+      preLoaderRoute: typeof VulnerabilitiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights/debt': {
+      id: '/insights/debt'
+      path: '/insights/debt'
+      fullPath: '/insights/debt'
+      preLoaderRoute: typeof InsightsDebtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights/knowledge': {
+      id: '/insights/knowledge'
+      path: '/insights/knowledge'
+      fullPath: '/insights/knowledge'
+      preLoaderRoute: typeof InsightsKnowledgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/ai': {
+      id: '/settings/ai'
+      path: '/settings/ai'
+      fullPath: '/settings/ai'
+      preLoaderRoute: typeof SettingsAiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/areas': {
+      id: '/settings/areas'
+      path: '/settings/areas'
+      fullPath: '/settings/areas'
+      preLoaderRoute: typeof SettingsAreasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/authors': {
+      id: '/settings/authors'
+      path: '/settings/authors'
+      fullPath: '/settings/authors'
+      preLoaderRoute: typeof SettingsAuthorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/members': {
+      id: '/settings/members'
+      path: '/settings/members'
+      fullPath: '/settings/members'
+      preLoaderRoute: typeof SettingsMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/refresh': {
+      id: '/settings/refresh'
+      path: '/settings/refresh'
+      fullPath: '/settings/refresh'
+      preLoaderRoute: typeof SettingsRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/projects/': {
+      id: '/settings/projects/'
+      path: '/settings/projects'
+      fullPath: '/settings/projects/'
+      preLoaderRoute: typeof SettingsProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/projects/$projectId': {
+      id: '/settings/projects/$projectId'
+      path: '/settings/projects/$projectId'
+      fullPath: '/settings/projects/$projectId'
+      preLoaderRoute: typeof SettingsProjectsProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -478,7 +478,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRefreshRoute: SettingsRefreshRoute,
   SettingsProjectsProjectIdRoute: SettingsProjectsProjectIdRoute,
   SettingsProjectsIndexRoute: SettingsProjectsIndexRoute,
-};
+}
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>();
+  ._addFileTypes<FileRouteTypes>()

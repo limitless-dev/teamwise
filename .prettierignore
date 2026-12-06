@@ -1,0 +1,3 @@
+# Written by the router plugin on every dev-server start, in its own style.
+# Formatting it makes it show as modified again the next time it is written.
+apps/web/src/routeTree.gen.ts
