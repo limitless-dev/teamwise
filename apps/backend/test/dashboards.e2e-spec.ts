@@ -191,6 +191,30 @@ describe("Dashboards, actions and AI", () => {
     expect(gap("master", "preprod").behind!.issueKeys).toEqual(["ATLAS-160"]);
   });
 
+  it("does not count as waiting what a squashed Deployment already took across", async () => {
+    const view = await get<EnvironmentsView>("/environments");
+    const repository = view.projects[0]!.repositories.find(
+      (r) => r.repositoryId === portal.id
+    )!;
+    const idOf = (name: string) =>
+      repository.environments.find((e) => e.name === name)!.environmentId;
+    const testToPoc = repository.gaps.find(
+      (g) =>
+        g.sourceEnvironmentId === idOf("test") &&
+        g.targetEnvironmentId === idOf("poc")
+    )!;
+
+    // test was squashed into poc at its 29th commit, so poc has those
+    // changes in one commit of its own and none of test's commits. GitLab
+    // lists all 5 of test's commits since their histories last met; only the
+    // 2 made after the Deployment wait.
+    expect(testToPoc.ahead).toMatchObject({ count: 2, squashedCount: 3 });
+    expect(testToPoc.ahead!.commits).toHaveLength(2);
+    // The squash commit holds test's changes: it is not a change poc made.
+    expect(testToPoc.behind).toMatchObject({ count: 0, squashedCount: 1 });
+    expect(testToPoc.problem).toBeNull();
+  });
+
   it("lists what needs attention, personal and team, and remembers what was dismissed", async () => {
     const view = await get<AttentionView>("/attention");
     const find = (kind: string, reference: string) =>
@@ -441,6 +465,7 @@ describe("Dashboards, actions and AI", () => {
         .filter((mr) => mr.environmentMerge === merge)
         .map((mr) => mr.title);
     expect(titles("deployment")).toEqual([
+      "Deploy test to poc",
       "Deploy develop to test",
       "Deploy test to stage",
       "Deploy stage to master",

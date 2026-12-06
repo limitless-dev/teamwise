@@ -714,9 +714,13 @@ export type SimGitlabProject = {
   heads: Record<string, number>;
   /**
    * Commits that exist only on one branch: hotfixes not merged back, and the
-   * merge commits a Deployment leaves behind on its target.
+   * commit a Deployment leaves behind on its target: a merge commit, or the
+   * one commit of a squashed merge.
    */
-  branchOnly: Record<string, Array<{ title: string; merge?: boolean }>>;
+  branchOnly: Record<
+    string,
+    Array<{ title: string; merge?: boolean; hoursAgo?: number }>
+  >;
   featureBranches: string[];
   /** Latest pipeline per branch. */
   pipelines: Record<string, { status: string }>;
@@ -877,7 +881,9 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
     path_with_namespace: "atlas/web-portal",
     default_branch: "master",
     heads: flowHeads([31, 31, 26, 22, 22, 22]),
-    branchOnly: {},
+    // test was squashed into poc when it stood at its 29th commit: poc got
+    // this one commit holding those changes and none of test's own commits.
+    branchOnly: { poc: [{ title: "Deploy test to poc", hoursAgo: 20 }] },
     featureBranches: ["feature/ATLAS-143-invite-teammates"],
     pipelines: {
       develop: { status: "success" },
@@ -1089,10 +1095,11 @@ export function simBranchOnlyCommit(
   branch: string,
   index: number,
   title: string,
-  merge = false
+  merge = false,
+  hoursAgo = (index + 1) * 5
 ) {
   const sha = `${project.id}${branch.length}${index}`.padEnd(8, "f").repeat(5);
-  const when = iso((index + 1) * 5 * HOUR);
+  const when = iso(hoursAgo * HOUR);
   const parent = simSha(project, project.heads[branch] ?? 1);
   return {
     id: sha,
@@ -1106,6 +1113,8 @@ export function simBranchOnlyCommit(
     parent_ids: merge ? [parent, simSha(project, 1)] : [parent],
   };
 }
+
+const PORTAL = SIM_GITLAB_PROJECTS.find((project) => project.id === 102)!;
 
 const projectRef = (id: number) => {
   const project = SIM_GITLAB_PROJECTS.find((p) => p.id === id)!;
@@ -1360,6 +1369,8 @@ export type SimMergeRequest = {
   user_notes_count: number;
   labels: string[];
   sha: string;
+  /** The one commit a squashed merge put on the target. */
+  squash_commit_sha: string | null;
   created_at: string;
   updated_at: string;
   merged_at: string | null;
@@ -1424,6 +1435,11 @@ function mr(
     approvalsRequired?: number;
     /** What its latest pipeline said. Failed with conflicts, else passed. */
     pipeline?: string;
+    /**
+     * Merged with "squash commits": where the source stood, and the one
+     * commit the target got.
+     */
+    squashed?: { head: string; commit: string };
   }
 ): SimMergeRequest {
   return {
@@ -1444,7 +1460,8 @@ function mr(
       .flatMap((discussion) => discussion.notes)
       .filter((note) => !note.system).length,
     labels: [],
-    sha: headSha(id),
+    sha: options.squashed?.head ?? headSha(id),
+    squash_commit_sha: options.squashed?.commit ?? null,
     created_at: iso(options.created),
     updated_at: iso(options.updated),
     merged_at: options.merged === undefined ? null : iso(options.merged),
@@ -1592,6 +1609,20 @@ export const SIM_GITLAB = {
       created: 50 * HOUR,
       updated: 2 * DAY,
       merged: 2 * DAY,
+    }),
+    // Squashed: see the portal's `branchOnly`. test has moved on since.
+    mr(7014, 205, 102, "Deploy test to poc", {
+      source: "test",
+      target: "poc",
+      author: ME_GITLAB,
+      reviewers: [],
+      created: 22 * HOUR,
+      updated: 20 * HOUR,
+      merged: 20 * HOUR,
+      squashed: {
+        head: simCommit(PORTAL, 29).id,
+        commit: simBranchOnlyCommit(PORTAL, "poc", 0, "Deploy test to poc").id,
+      },
     }),
   ] as SimMergeRequest[],
 

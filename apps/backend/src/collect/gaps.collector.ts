@@ -2,7 +2,10 @@ import { Injectable } from "@nestjs/common";
 
 import type { CommitRef, Gap, GapSide } from "@teamwise/contracts";
 
-import { GitlabClient } from "../integrations/gitlab/gitlab.client";
+import {
+  GitlabClient,
+  type GitlabProjectRef,
+} from "../integrations/gitlab/gitlab.client";
 import type { GitlabCommit } from "../integrations/gitlab/gitlab.schemas";
 import { PARALLEL, type Collected, type Collector } from "./collector";
 import {
@@ -14,6 +17,11 @@ import {
 import { IssueLookupService } from "./issue-lookup.service";
 import { KnownIssueKeys } from "./known-issue-keys";
 import type { GapsSnapshot } from "./snapshots";
+import {
+  readSquashedMerges,
+  withoutSquashed,
+  type SquashedMerge,
+} from "./squashed-merges";
 import { allRepositories, gitlabRef, type Workspace } from "./workspace";
 
 /** How many commits of one side of a Gap are kept for display. */
@@ -22,6 +30,7 @@ const KEEP_COMMITS = 40;
 const EMPTY_SIDE: GapSide = {
   count: 0,
   mergeCount: 0,
+  squashedCount: 0,
   commits: [],
   oldestAt: null,
   issueKeys: [],
@@ -29,7 +38,9 @@ const EMPTY_SIDE: GapSide = {
 
 export function toGapSide(
   commits: GitlabCommit[],
-  findKeys: IssueKeyFinder
+  findKeys: IssueKeyFinder,
+  /** Commits already left out because a squashed merge took them across. */
+  squashedCount = 0
 ): GapSide {
   const all = commits.map((commit) => toCommitRef(commit, findKeys));
   const changes = all.filter((commit) => !commit.isMerge);
@@ -39,6 +50,7 @@ export function toGapSide(
   return {
     count: changes.length,
     mergeCount: all.length - changes.length,
+    squashedCount,
     commits: [...changes].sort(newestFirst).slice(0, KEEP_COMMITS),
     oldestAt: times.length > 0 ? times.sort()[0]! : null,
     issueKeys: [...new Set(changes.flatMap((commit) => commit.issueKeys))],
@@ -93,6 +105,23 @@ export class GapsCollector implements Collector<GapsSnapshot> {
         const environmentById = new Map(
           repository.environments.map((env) => [env.id, env])
         );
+        // Asked once for each pair of branches, whichever path asks first.
+        const squashedAsked = new Map<string, Promise<SquashedMerge[]>>();
+        const squashed = (from: string, to: string) => {
+          const key = `${from}\n${to}`;
+          const asked =
+            squashedAsked.get(key) ??
+            log
+              .attempt(
+                "gitlab",
+                `Merges of ${from} into ${to} of ${repository.gitlabPath}`,
+                () => readSquashedMerges(this.gitlab, ref, from, to)
+              )
+              .then((merges) => (merges.ok ? merges.value : []));
+          squashedAsked.set(key, asked);
+          return asked;
+        };
+
         const gaps: Gap[] = [];
         for (const path of repository.deploymentPaths) {
           const source = environmentById.get(path.sourceEnvironmentId);
@@ -145,14 +174,43 @@ export class GapsCollector implements Collector<GapsSnapshot> {
               this.gitlab.compare(ref, source.branch, target.branch)
             ),
           ]);
+          // Squashed merges leave the two histories apart, so the commits
+          // GitLab lists may be ones whose changes already crossed.
+          const apart =
+            (ahead.ok && ahead.value.data.commits.length > 0) ||
+            (behind.ok && behind.value.data.commits.length > 0);
+          const [up, down] = apart
+            ? await Promise.all([
+                squashed(source.branch, target.branch),
+                squashed(target.branch, source.branch),
+              ])
+            : [[], []];
+          const [waiting, onlyInTarget] = await Promise.all([
+            ahead.ok
+              ? this.side(
+                  log,
+                  ref,
+                  ahead.value.data.commits,
+                  source.branch,
+                  { into: up, from: down },
+                  findKeys
+                )
+              : null,
+            behind.ok
+              ? this.side(
+                  log,
+                  ref,
+                  behind.value.data.commits,
+                  target.branch,
+                  { into: down, from: up },
+                  findKeys
+                )
+              : null,
+          ]);
           gaps.push({
             ...base,
-            ahead: ahead.ok
-              ? toGapSide(ahead.value.data.commits, findKeys)
-              : null,
-            behind: behind.ok
-              ? toGapSide(behind.value.data.commits, findKeys)
-              : null,
+            ahead: waiting,
+            behind: onlyInTarget,
             problem: !ahead.ok
               ? ahead.message
               : !behind.ok
@@ -175,5 +233,39 @@ export class GapsCollector implements Collector<GapsSnapshot> {
       problems: log.problems,
       outage: log.outage,
     };
+  }
+
+  /**
+   * One side of a Gap: the commits GitLab found on `branch` and not on the
+   * other, less those whose changes a squashed merge already took across.
+   * `into` are the squashed merges of this branch into the other, `from`
+   * those of the other into this one.
+   */
+  private async side(
+    log: ProblemLog,
+    ref: GitlabProjectRef,
+    commits: GitlabCommit[],
+    branch: string,
+    squashed: { into: SquashedMerge[]; from: SquashedMerge[] },
+    findKeys: IssueKeyFinder
+  ): Promise<GapSide> {
+    const last = squashed.into.find((merge) => merge.head !== null);
+    // Where the branch stood at its last squashed merge is a commit of its
+    // own history unless that was rewritten since; then GitLab no longer
+    // knows it, and the comparison stands as it is.
+    const since =
+      last && commits.length > 0
+        ? await log.attempt(
+            "gitlab",
+            `Commits of ${branch} since its last squashed merge`,
+            () => this.gitlab.compare(ref, last.head!, branch),
+            { quietNotFound: true }
+          )
+        : null;
+    const left = withoutSquashed(commits, {
+      sinceLastSquash: since?.ok ? since.value.data.commits : null,
+      squashCommits: new Set(squashed.from.map((merge) => merge.squashCommit)),
+    });
+    return toGapSide(left.commits, findKeys, left.squashedCount);
   }
 }

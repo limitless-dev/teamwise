@@ -76,7 +76,14 @@ function branchCommits(project: SimGitlabProject, branch: string) {
   const own = isFeature
     ? [simBranchOnlyCommit(project, branch, 0, `Work in progress on ${branch}`)]
     : (project.branchOnly[branch] ?? []).map((own, index) =>
-        simBranchOnlyCommit(project, branch, index, own.title, own.merge)
+        simBranchOnlyCommit(
+          project,
+          branch,
+          index,
+          own.title,
+          own.merge,
+          own.hoursAgo
+        )
       );
   return [...shared, ...own];
 }
@@ -176,15 +183,24 @@ function pipelinesFor(project: SimGitlabProject, ref: string) {
   ];
 }
 
-/** Commits a ref points at: a branch, or a release tag on the default branch. */
+/**
+ * Commits a ref points at: a branch, a release tag on the default branch, or
+ * the ID of a commit of the shared history.
+ */
 function refCommits(project: SimGitlabProject, ref: string) {
   const tag = project.tags.find((candidate) => candidate.name === ref);
   if (tag) {
     const commits = branchCommits(project, project.default_branch);
     return commits.slice(0, commits.length - tag.behindHead);
   }
-  if (!branchNames(project).includes(ref)) throw notFound("Ref");
-  return branchCommits(project, ref);
+  if (branchNames(project).includes(ref)) return branchCommits(project, ref);
+  const shared = Array.from(
+    { length: Math.max(...Object.values(project.heads)) },
+    (_, index) => simCommit(project, index + 1)
+  );
+  const at = shared.findIndex((commit) => commit.id === ref);
+  if (at < 0) throw notFound("Ref");
+  return shared.slice(0, at + 1);
 }
 
 /** The files a Merge Request changes; one without fixture diffs changes one. */
@@ -393,6 +409,8 @@ export class SimGitlabController {
     @Param("id") id: string,
     @Query("state") state = "opened",
     @Query("updated_after") updatedAfter?: string,
+    @Query("source_branch") sourceBranch?: string,
+    @Query("target_branch") targetBranch?: string,
     @Query("per_page") perPage?: string
   ) {
     const project = findProject(id);
@@ -400,6 +418,8 @@ export class SimGitlabController {
       .filter((mr) => mr.project_id === project.id)
       .filter((mr) => state === "all" || mr.state === state)
       .filter((mr) => !updatedAfter || mr.updated_at > updatedAfter)
+      .filter((mr) => !sourceBranch || mr.source_branch === sourceBranch)
+      .filter((mr) => !targetBranch || mr.target_branch === targetBranch)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .slice(0, toInt(perPage, 20))
       .map((mr) => toMergeRequest(mr));

@@ -295,6 +295,34 @@ describe("ConnectionCheckRunner against the simulator", () => {
     expect(gaps.detail).toContain("preprod → master: 1 commit waiting");
   });
 
+  it("sets aside the commits a squashed Deployment already took across", async () => {
+    const portal: CheckTargets = {
+      jiraSources: [],
+      repositories: [
+        {
+          id: "r-9",
+          name: "web-portal",
+          gitlabPath: "atlas/web-portal",
+          gitlabProjectId: 102,
+          coverageBranch: "develop",
+          projectName: "Atlas",
+          environments: flow(["test", "poc"]),
+          deploymentPaths: [path("test", "poc")],
+        },
+      ],
+    };
+    const gaps = byId(await runner().run(portal)).get(
+      "gitlab.repository.r-9.gaps"
+    )!;
+
+    expect(gaps.status).toBe("pass");
+    // GitLab lists 5 of test's commits as missing from poc. test was
+    // squashed into poc when 3 of them were made; 2 came after.
+    expect(gaps.detail).toContain(
+      "test → poc: 2 commits waiting (3 more already crossed in a squashed merge)"
+    );
+  });
+
   it("reports coverage, tags and vulnerabilities per Repository", async () => {
     const results = byId(await runner().run(targets));
 

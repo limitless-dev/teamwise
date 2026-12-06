@@ -78,6 +78,7 @@ function SideDetail({
   title,
   explanation,
   side,
+  other,
   empty,
   issues,
   amber = false,
@@ -85,6 +86,8 @@ function SideDetail({
   title: string;
   explanation?: string;
   side: GapSide;
+  /** Name of the Environment these commits are missing from. */
+  other: string;
   /** What to say when this side has no commits. */
   empty: string;
   issues: IssueDirectory;
@@ -133,6 +136,14 @@ function SideDetail({
           commit carries no change of its own.
         </p>
       ) : null}
+      {side.squashedCount > 0 ? (
+        <p className="text-muted-foreground text-xs tabular-nums">
+          Also {plural(side.squashedCount, "commit")}, not counted: {other}{" "}
+          already has{" "}
+          {side.squashedCount === 1 ? "its change" : "their changes"} through a
+          squashed merge.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -162,7 +173,9 @@ export function DeploymentPathRow({
     waiting +
       onlyInTarget +
       (ahead?.mergeCount ?? 0) +
-      (behind?.mergeCount ?? 0) >
+      (behind?.mergeCount ?? 0) +
+      (ahead?.squashedCount ?? 0) +
+      (behind?.squashedCount ?? 0) >
       0;
 
   const summary = (
@@ -259,16 +272,19 @@ export function DeploymentPathRow({
             <SideDetail
               title={`Waiting in ${source}, not yet in ${target}`}
               side={ahead}
+              other={target}
               empty={`Everything in ${source} is already in ${target}.`}
               issues={issues}
             />
           ) : null}
-          {behind && (behind.count > 0 || behind.mergeCount > 0) ? (
+          {behind &&
+          behind.count + behind.mergeCount + behind.squashedCount > 0 ? (
             <SideDetail
               amber
               title={`Only in ${target}, not in ${source}`}
               explanation={`Commits made on ${target} that ${source} does not have, such as a hotfix that was never merged down.`}
               side={behind}
+              other={source}
               empty={`No commit with a change of its own exists only in ${target}.`}
               issues={issues}
             />

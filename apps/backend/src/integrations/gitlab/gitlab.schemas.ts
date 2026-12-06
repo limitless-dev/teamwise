@@ -122,8 +122,13 @@ export const gitlabMergeRequestSchema = z.object({
   has_conflicts: z.boolean().nullish(),
   user_notes_count: z.number().nullish(),
   labels: z.array(z.string()).nullish(),
-  /** The commit the source branch is at. */
+  /** The commit the source branch is at, or was at when it was merged. */
   sha: z.string().nullish(),
+  /**
+   * The one commit a merge with "squash commits" put on the target in place
+   * of the source's own. Null when the merge kept the source's commits.
+   */
+  squash_commit_sha: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
   merged_at: z.string().nullish(),

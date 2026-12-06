@@ -7,6 +7,10 @@ import type {
 } from "@teamwise/contracts";
 
 import { pickCustomFields } from "../../collect/jira-fields";
+import {
+  readSquashedMerges,
+  withoutSquashed,
+} from "../../collect/squashed-merges";
 import type { RepositoryClones } from "../../integrations/git/repository-clones";
 import type { GitlabClient } from "../../integrations/gitlab/gitlab.client";
 import type { GitlabProject } from "../../integrations/gitlab/gitlab.schemas";
@@ -1183,6 +1187,7 @@ export class ConnectionCheckRunner {
           }
           const lines: string[] = [];
           const broken: string[] = [];
+          const unknownHeads: string[] = [];
           let last: IntegrationResponse<unknown> | undefined;
           for (const path of repository.deploymentPaths) {
             const name = `${path.source.name} → ${path.target.name}`;
@@ -1194,8 +1199,44 @@ export class ConnectionCheckRunner {
                 path.source.branch
               );
               last = response;
+              // A squashed Deployment leaves its commits listed as waiting
+              // although their changes crossed: teamwise sets them aside by
+              // where the source stood when it was last squashed in.
+              const squashed =
+                response.data.commits.length > 0
+                  ? await readSquashedMerges(
+                      gitlab,
+                      ref,
+                      path.source.branch,
+                      path.target.branch
+                    )
+                  : [];
+              const head = squashed.find((merge) => merge.head)?.head;
+              let since: typeof response.data.commits | null = null;
+              if (head) {
+                try {
+                  since = (await gitlab.compare(ref, head, path.source.branch))
+                    .data.commits;
+                } catch (error) {
+                  if (
+                    !(error instanceof IntegrationError) ||
+                    error.kind !== "not_found"
+                  ) {
+                    throw error;
+                  }
+                  unknownHeads.push(name);
+                }
+              }
+              const left = withoutSquashed(response.data.commits, {
+                sinceLastSquash: since,
+                squashCommits: new Set(),
+              });
               lines.push(
-                `${name}: ${plural(response.data.commits.length, "commit")} waiting`
+                `${name}: ${plural(left.commits.length, "commit")} waiting${
+                  left.squashedCount > 0
+                    ? ` (${left.squashedCount} more already crossed in a squashed merge)`
+                    : ""
+                }`
               );
             } catch (error) {
               if (
@@ -1218,6 +1259,15 @@ export class ConnectionCheckRunner {
                 ...lines,
               ].join(" "),
               hint: "Correct the branch names under Settings > Projects.",
+              from: last,
+            };
+          }
+          if (unknownHeads.length > 0) {
+            return {
+              status: "warn",
+              summary: `All ${plural(total, "Deployment Path")} compared, but what a squashed merge already took across could not be told.`,
+              detail: `GitLab no longer knows the commit the source was at when it was last squashed in: ${unknownHeads.join(", ")}. ${lines.join("; ")}.`,
+              hint: "Commits whose changes already crossed are counted as waiting on these Deployment Paths until the next Deployment.",
               from: last,
             };
           }

@@ -339,6 +339,9 @@ export class GitlabClient {
       state?: "opened" | "merged" | "closed" | "all";
       /** ISO-8601 instant: only Merge Requests updated after it. */
       updatedAfter?: string;
+      /** Only Merge Requests from this branch, into this branch. */
+      sourceBranch?: string;
+      targetBranch?: string;
       perPage?: number;
     } = {}
   ) {
@@ -347,6 +350,8 @@ export class GitlabClient {
       query: {
         state: options.state ?? "opened",
         updated_after: options.updatedAfter,
+        source_branch: options.sourceBranch,
+        target_branch: options.targetBranch,
         order_by: "updated_at",
         sort: "desc",
         per_page: options.perPage ?? 100,

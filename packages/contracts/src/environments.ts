@@ -47,6 +47,11 @@ export const gapSideSchema = z.object({
   /** Commits that carry a change (merge commits are left out). */
   count: z.number().int(),
   mergeCount: z.number().int(),
+  /**
+   * Commits left out because a squashed merge between the two branches
+   * already put their changes on the other side.
+   */
+  squashedCount: z.number().int().default(0),
   /** Newest first. Capped; `count` is the full number. */
   commits: z.array(commitRefSchema),
   /** When the oldest of these commits was made: how long it has waited. */

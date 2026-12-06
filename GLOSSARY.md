@@ -37,7 +37,7 @@ A directed pair of **Environments** in one **Repository** along which changes ar
 _Avoid_: Promotion Path, flow, pipeline, merge route
 
 **Gap**:
-The changes present in one **Environment** but absent from the other on a **Deployment Path**, measured in either direction. A merge commit carries no change of its own and is not counted.
+The changes present in one **Environment** but absent from the other on a **Deployment Path**, measured in either direction. A merge commit carries no change of its own and is not counted. Nor is a commit whose changes a squashed merge already took to the other **Environment**: the commits a squashed **Deployment** carried, and the one commit it left on its target.
 _Avoid_: Diff, drift, distance
 
 **Deployment**:
