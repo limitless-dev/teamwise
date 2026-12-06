@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { IntegrationError } from "../../integrations/http/integration-error";
 import {
+  moreRoom,
+  MOST_ANSWER_TOKENS,
   overflow,
   reportedWindow,
   reviewBudget,
@@ -80,5 +82,14 @@ describe("reviewBudget", () => {
     ] as const) {
       expect(budget.inputChars / 3 + budget.answerTokens).toBeLessThan(window);
     }
+  });
+});
+
+describe("moreRoom", () => {
+  it("asks for several times the room, up to the most teamwise gives", () => {
+    expect(moreRoom(900)).toBe(3_600);
+    expect(moreRoom(3_600)).toBe(14_400);
+    expect(moreRoom(14_400)).toBe(MOST_ANSWER_TOKENS);
+    expect(moreRoom(MOST_ANSWER_TOKENS)).toBeNull();
   });
 });

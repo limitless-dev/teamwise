@@ -87,6 +87,22 @@ export function shrunk(
  * the tokenizer teamwise knows nothing about.
  */
 const CHARS_PER_TOKEN = 3;
+/** The most room teamwise ever asks for an answer, whatever was needed. */
+export const MOST_ANSWER_TOKENS = 16_000;
+/** How many times roomier the next try is when an answer ran out of room. */
+const ROOM_STEP = 4;
+
+/**
+ * The room to ask for after an answer ran out of it, or null when it had the
+ * most teamwise gives. A reasoning model thinks inside the same room it
+ * answers in, so a long sprint can use all of it before the first word.
+ */
+export function moreRoom(answerTokens: number): number | null {
+  return answerTokens >= MOST_ANSWER_TOKENS
+    ? null
+    : Math.min(MOST_ANSWER_TOKENS, answerTokens * ROOM_STEP);
+}
+
 /** The instructions and the frame around the material. */
 const OVERHEAD_TOKENS = 2_000;
 /** Past this a review reads worse and takes minutes, whatever the model allows. */

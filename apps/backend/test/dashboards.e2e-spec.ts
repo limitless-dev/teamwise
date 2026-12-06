@@ -980,7 +980,11 @@ describe("Dashboards, actions and AI", () => {
   it("writes a briefing once, keeps it, and says when the data has moved on", async () => {
     const status = await get<AiStatus>("/ai/status");
     expect(status).toMatchObject({ configured: true, model: "glm-5.3" });
-    expect(status.models).toEqual(["glm-5.3", "glm-5.3-mini"]);
+    expect(status.models).toEqual([
+      "glm-5.3",
+      "glm-5.3-mini",
+      "glm-5.3-thinking",
+    ]);
 
     expect(
       (await get<{ note: AiNote | null }>("/ai/briefing")).note
@@ -1027,6 +1031,33 @@ describe("Dashboards, actions and AI", () => {
       model: "glm-5.3-mini",
     });
     await call("DELETE", "/settings");
+  });
+
+  it("gives a model that thinks first the room to answer", async () => {
+    const settings = await get<Settings>("/settings");
+    await call("PUT", "/settings", {
+      ...settings,
+      aiModel: "glm-5.3-thinking",
+    });
+    try {
+      // The usual room for a note is spent on thinking, so the first answer
+      // comes back empty; teamwise asks again with more.
+      const written = await call<{ note: AiNote }>("POST", "/ai/briefing");
+      expect(written.body.note.content).toContain(
+        "Simulated answer from glm-5.3-thinking"
+      );
+
+      // So does a question, which looks data up between its answers.
+      const answer = await call<AskAnswer>("POST", "/ai/ask", {
+        messages: [{ role: "user", content: "What is blocked?" }],
+      });
+      expect(answer.body.content).toContain(
+        "Simulated answer from glm-5.3-thinking"
+      );
+      expect(answer.body.consulted.length).toBeGreaterThan(0);
+    } finally {
+      await call("DELETE", "/settings");
+    }
   });
 
   it("sizes a Merge Request review to what the chosen model can read", async () => {

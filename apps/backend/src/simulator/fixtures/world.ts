@@ -1698,7 +1698,8 @@ export const SIM_GITLAB = {
 
 /**
  * The first states its context window, as some gateways do; the second
- * leaves teamwise to find out from a refusal, as others do.
+ * leaves teamwise to find out from a refusal, as others do. The third thinks
+ * before it answers, inside the room it was given for the answer.
  */
 export const SIM_LLM_MODELS: Array<Record<string, unknown> & { id: string }> = [
   {
@@ -1708,10 +1709,25 @@ export const SIM_LLM_MODELS: Array<Record<string, unknown> & { id: string }> = [
     context_length: 128_000,
   },
   { id: "glm-5.3-mini", object: "model", owned_by: "simulated" },
+  {
+    id: "glm-5.3-thinking",
+    object: "model",
+    owned_by: "simulated",
+    context_length: 128_000,
+  },
 ];
+
+/**
+ * How many tokens of an answer's room a simulated model spends thinking
+ * before it writes. Given less, it stops with nothing written.
+ */
+export const SIM_LLM_THINKING: Record<string, number> = {
+  "glm-5.3-thinking": 3_000,
+};
 
 /** How many tokens each simulated model reads before it refuses. */
 export const SIM_LLM_WINDOWS: Record<string, number> = {
   "glm-5.3": 128_000,
   "glm-5.3-mini": 16_000,
+  "glm-5.3-thinking": 128_000,
 };

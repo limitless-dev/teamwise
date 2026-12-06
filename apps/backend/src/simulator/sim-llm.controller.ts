@@ -9,7 +9,11 @@ import {
   UseGuards,
 } from "@nestjs/common";
 
-import { SIM_LLM_MODELS, SIM_LLM_WINDOWS } from "./fixtures/world";
+import {
+  SIM_LLM_MODELS,
+  SIM_LLM_THINKING,
+  SIM_LLM_WINDOWS,
+} from "./fixtures/world";
 import { SimTokenGuard } from "./sim-token.guard";
 
 type ChatBody = {
@@ -144,6 +148,24 @@ export class SimLlmController {
       choices: [{ index: 0, finish_reason: finish, message }],
       usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
     });
+
+    // A model that thinks first spends the room for its answer on that, and
+    // is stopped with nothing written when the room runs out.
+    const thinking = SIM_LLM_THINKING[model];
+    if (
+      thinking !== undefined &&
+      body.max_tokens !== undefined &&
+      body.max_tokens <= thinking
+    ) {
+      return reply(
+        {
+          role: "assistant",
+          content: "",
+          reasoning_content: "(Simulated thinking that used all the room.)",
+        },
+        "length"
+      );
+    }
 
     if (firstTool && toolResults.length === 0) {
       return reply(

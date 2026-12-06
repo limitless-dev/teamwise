@@ -82,6 +82,9 @@ type Outcome = {
   from?: { endpoint: string | null; httpStatus: number | null };
 };
 
+/** Room for the one-word answers the check asks a model for, thinking included. */
+const CHECK_ANSWER_TOKENS = 2_000;
+
 const AVATARS_NEEDED_FOR =
   "Showing people's faces instead of their initials. Nothing else depends on it.";
 
@@ -1520,14 +1523,22 @@ export class ConnectionCheckRunner {
             messages: [
               { role: "user", content: "Reply with the single word: ready" },
             ],
-            maxTokens: 50,
+            // Room to think: a model that thinks first writes nothing in
+            // the few tokens the word itself needs.
+            maxTokens: CHECK_ANSWER_TOKENS,
           });
           const reply = response.data.choices[0]!.message.content?.trim();
           if (!reply) {
+            const thought =
+              response.data.choices[0]!.finish_reason === "length";
             return {
               status: "warn",
-              summary: `${model} answered with no text.`,
-              hint: "Try another model under Settings > AI.",
+              summary: thought
+                ? `${model} used ${CHECK_ANSWER_TOKENS.toLocaleString("en-US")} tokens before writing a word, as a model that thinks first can.`
+                : `${model} answered with no text.`,
+              hint: thought
+                ? "Teamwise gives such a model more room when it writes a note, so notes will be slow. Another model under Settings > AI may answer sooner."
+                : "Try another model under Settings > AI.",
               from: response,
             };
           }
@@ -1564,7 +1575,7 @@ export class ConnectionCheckRunner {
                 },
               },
             ],
-            maxTokens: 200,
+            maxTokens: CHECK_ANSWER_TOKENS,
           });
           const calls = response.data.choices[0]!.message.tool_calls ?? [];
           if (calls.length === 0) {

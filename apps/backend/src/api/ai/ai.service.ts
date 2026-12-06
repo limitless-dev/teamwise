@@ -52,6 +52,8 @@ import {
 } from "./context";
 import {
   ASSUMED_WINDOW_TOKENS,
+  moreRoom,
+  MOST_ANSWER_TOKENS,
   overflow,
   reportedWindow,
   reviewBudget,
@@ -188,6 +190,12 @@ export class AiService {
   } | null = null;
   /** Context windows a refusal taught, by model, until the next restart. */
   private readonly learned = new Map<string, number>();
+  /**
+   * How many times the usual room for an answer a model needed, by model,
+   * until the next restart: a model that thinks first is not asked twice
+   * every time.
+   */
+  private readonly roomier = new Map<string, number>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -291,27 +299,71 @@ export class AiService {
     chosen?: string
   ): Promise<{ content: string; model: string; cutShort: boolean }> {
     const model = chosen ?? (await this.model());
-    const response = await this.llm.chat({
+    const response = await this.chat(
       model,
-      messages: [
+      [
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      maxTokens,
-    });
+      maxTokens
+    );
     const content = response.data.choices[0]!.message.content?.trim();
+    const cutShort = response.data.choices[0]!.finish_reason === "length";
     if (!content) {
       throw new IntegrationError({
         system: "llm",
         kind: "unexpected_shape",
-        message: `${model} answered with no text. Try another model under Settings > AI.`,
+        message: cutShort
+          ? `${model} used all the room it can be given for an answer before writing any of it, as a model that thinks first can. Try another model under Settings > AI.`
+          : `${model} answered with no text. Try another model under Settings > AI.`,
       });
     }
-    return {
-      content,
-      model,
-      cutShort: response.data.choices[0]!.finish_reason === "length",
-    };
+    return { content, model, cutShort };
+  }
+
+  /**
+   * One chat completion with room for the answer. When the model runs out
+   * of room (a model that thinks first can spend all of it thinking), it is
+   * asked again with more, up to `MOST_ANSWER_TOKENS`, and what it needed is
+   * remembered for the model. When the larger request no longer fits what
+   * the model can read, the answer already given stands.
+   */
+  private async chat(
+    model: string,
+    messages: LlmMessage[],
+    answerTokens: number,
+    tools?: LlmTool[]
+  ) {
+    const remembered = this.roomier.get(model) ?? 1;
+    let factor = remembered;
+    let mayGrow = true;
+    let cut: Awaited<ReturnType<LlmClient["chat"]>> | undefined;
+    for (;;) {
+      const maxTokens = Math.min(MOST_ANSWER_TOKENS, answerTokens * factor);
+      let response: Awaited<ReturnType<LlmClient["chat"]>>;
+      try {
+        response = await this.llm.chat({ model, messages, tools, maxTokens });
+      } catch (error) {
+        if (!overflow(error) || (!cut && factor === 1)) throw error;
+        if (cut) return cut;
+        // The room this model usually needs does not fit beside this
+        // request: ask once with the usual room instead.
+        factor = 1;
+        mayGrow = false;
+        continue;
+      }
+      if (factor > remembered) this.roomier.set(model, factor);
+      const more = moreRoom(maxTokens);
+      if (
+        response.data.choices[0]!.finish_reason !== "length" ||
+        !mayGrow ||
+        more === null
+      ) {
+        return response;
+      }
+      cut = response;
+      factor = more / answerTokens;
+    }
   }
 
   // ── Notes: written once, kept until asked for again ───────────────────────
@@ -941,8 +993,8 @@ export class AiService {
    * Has the chosen model write from material fitted to its context window.
    * When the gateway refuses the request as too long, the window is taken
    * from the refusal, remembered for the model, and the material fitted
-   * again. An answer that ran out of room is asked for once more with
-   * twice the room, and says so if it still does.
+   * again. An answer that still ran out of room after `chat` gave it more
+   * says so.
    */
   private async sized(
     system: string,
@@ -954,23 +1006,12 @@ export class AiService {
       const budget = reviewBudget(window.tokens);
       const user = await fitted(budget.inputChars);
       try {
-        let answer = await this.complete(
+        const answer = await this.complete(
           system,
           user,
           budget.answerTokens,
           model
         );
-        if (answer.cutShort) {
-          answer = await this.complete(
-            system,
-            user,
-            budget.answerTokens * 2,
-            model
-          ).catch((error: unknown) => {
-            if (overflow(error)) return answer;
-            throw error;
-          });
-        }
         return {
           model,
           content: answer.cutShort
@@ -1260,19 +1301,21 @@ export class AiService {
     const consulted: string[] = [];
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await this.llm.chat({
+      const response = await this.chat(
         model,
-        messages: conversation,
+        conversation,
+        1200,
         // On the last round no tools are offered, which forces an answer.
-        tools: round < MAX_TOOL_ROUNDS ? offered : undefined,
-        maxTokens: 1200,
-      });
-      const { message } = response.data.choices[0]!;
+        round < MAX_TOOL_ROUNDS ? offered : undefined
+      );
+      const { message, finish_reason: finish } = response.data.choices[0]!;
       const calls = message.tool_calls ?? [];
       if (calls.length === 0) {
         const content =
           message.content?.trim() ||
-          "The model gave no answer. Try rephrasing the question.";
+          (finish === "length"
+            ? `${model} used all the room it can be given for an answer before writing any of it. Try a narrower question, or another model under Settings > AI.`
+            : "The model gave no answer. Try rephrasing the question.");
         return {
           content,
           references: referencesIn(content, book),
