@@ -25,7 +25,7 @@ export function hintFor(
         return "Create a personal access token in Jira (Profile > Personal Access Tokens) and put it in JIRA_TOKEN. If the token is right, an administrator may have switched personal access tokens off.";
       }
       if (system === "gitlab") {
-        return "Create a personal access token with the read_api and read_user scopes (User settings > Access tokens) and put it in GITLAB_TOKEN. Tokens expire, so check its expiry date.";
+        return "Create a personal access token with the read_api, read_user and read_repository scopes (User settings > Access tokens) and put it in GITLAB_TOKEN. Tokens expire, so check its expiry date.";
       }
       return "Check LLM_API_KEY in .env.";
     case "forbidden":

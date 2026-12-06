@@ -29,6 +29,9 @@ dist
 .docker/**/*
 !.docker/.gitkeep
 
+# Teamwise's own clones of the Repositories (ADR 0003)
+.data
+
 # Debug
 npm-debug.log*
 pnpm-debug.log*

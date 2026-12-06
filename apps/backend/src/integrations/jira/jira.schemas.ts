@@ -19,9 +19,28 @@ export const jiraUserSchema = z.object({
   key: z.string().nullish(),
   displayName: z.string(),
   emailAddress: z.string().nullish(),
+  /** Addresses of the avatar by size, keyed "48x48", "32x32" and so on. */
   avatarUrls: z.record(z.string(), z.string()).nullish(),
+  /** False for someone whose account was switched off. */
+  active: z.boolean().nullish(),
 });
 export type JiraUser = z.infer<typeof jiraUserSchema>;
+
+/** A user search answers with a plain list, not a page. */
+export const jiraUserListSchema = z.array(jiraUserSchema);
+
+/**
+ * The largest avatar of their own that Jira has for a user. Jira gives
+ * everyone an avatar, a grey built-in one until they choose their own, and
+ * the address of a chosen one names its owner (`ownerId`). A built-in one
+ * says nothing about the person, so it counts as none and initials are shown.
+ */
+export function jiraAvatarUrl(user: Pick<JiraUser, "avatarUrls">) {
+  const largest = Object.entries(user.avatarUrls ?? {})
+    .map(([size, url]) => ({ pixels: Number.parseInt(size, 10) || 0, url }))
+    .sort((a, b) => b.pixels - a.pixels)[0];
+  return largest && /[?&]ownerId=/.test(largest.url) ? largest.url : null;
+}
 
 const jiraUserRefSchema = z.object({
   name: z.string().nullish(),
@@ -57,10 +76,39 @@ export const JIRA_ISSUE_FIELDS = [
   "fixVersions",
 ] as const;
 
+/**
+ * What a list of work also asks for: where each issue sits among others.
+ * Left out of the other reads, which have no use for it.
+ */
+export const JIRA_WORK_FIELDS = [
+  ...JIRA_ISSUE_FIELDS,
+  "parent",
+  "subtasks",
+  "issuelinks",
+] as const;
+
+/** An issue as Jira names it inside another: its parent, a Sub-task, a link. */
+const jiraIssueRefSchema = z.object({
+  key: z.string(),
+  fields: z
+    .object({
+      summary: z.string().nullish(),
+      status: z
+        .object({
+          name: z.string(),
+          statusCategory: z.object({ key: z.string() }).nullish(),
+        })
+        .nullish(),
+      issuetype: z.object({ name: z.string() }).nullish(),
+    })
+    .nullish(),
+});
+export type JiraIssueRef = z.infer<typeof jiraIssueRefSchema>;
+
 export const jiraIssueSchema = z.object({
   id: z.string(),
   key: z.string(),
-  // Loose, so custom fields (story points, flagged) asked for by ID survive.
+  // Loose, so custom fields (story points, flagged, QA) asked for by ID survive.
   fields: z.looseObject({
     summary: z.string().nullish(),
     updated: z.string().nullish(),
@@ -80,6 +128,25 @@ export const jiraIssueSchema = z.object({
     fixVersions: z
       .array(z.object({ id: z.string().nullish(), name: z.string() }))
       .nullish(),
+    /** Present on a Sub-task. */
+    parent: jiraIssueRefSchema.nullish(),
+    subtasks: z.array(jiraIssueRefSchema).nullish(),
+    /** A link names the issue at its other end as inward or as outward. */
+    issuelinks: z
+      .array(
+        z.object({
+          type: z
+            .object({
+              name: z.string().nullish(),
+              inward: z.string().nullish(),
+              outward: z.string().nullish(),
+            })
+            .nullish(),
+          inwardIssue: jiraIssueRefSchema.nullish(),
+          outwardIssue: jiraIssueRefSchema.nullish(),
+        })
+      )
+      .nullish(),
   }),
   changelog: jiraChangelogSchema.nullish(),
 });
@@ -97,6 +164,10 @@ export const jiraProjectSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
+  /** The kinds of issue the project takes. Only one project read alone lists them. */
+  issueTypes: z
+    .array(z.object({ name: z.string(), subtask: z.boolean().nullish() }))
+    .nullish(),
 });
 export type JiraProject = z.infer<typeof jiraProjectSchema>;
 
@@ -169,6 +240,10 @@ export const jiraFieldListSchema = z.array(
     id: z.string(),
     name: z.string(),
     custom: z.boolean().nullish(),
+    /** What the field holds: "user", or "array" of `items` "user". */
+    schema: z
+      .object({ type: z.string().nullish(), items: z.string().nullish() })
+      .nullish(),
   })
 );
 export type JiraFieldList = z.infer<typeof jiraFieldListSchema>;
@@ -185,6 +260,16 @@ export const jiraTransitionsSchema = z.object({
 export type JiraTransitions = z.infer<typeof jiraTransitionsSchema>;
 
 export const jiraCreatedCommentSchema = z.object({ id: z.string() });
+
+export const jiraCreatedIssueSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+});
+
+/** What the token's user may do, by Jira's permission name. */
+export const jiraPermissionsSchema = z.object({
+  permissions: z.record(z.string(), z.object({ havePermission: z.boolean() })),
+});
 
 /** A write that Jira answers with 204 and no body. */
 export const jiraNoContentSchema = z.null();

@@ -56,6 +56,23 @@
   --accent-foreground: var(--foreground);
   --pressed: var(--dga-neutral-200); /* pressed and selected */
 
+  /* The black (neutral) button and a filter that is on:
+     button-background-black-*, controls/control-neutral-checked. */
+  --neutral-solid: var(--dga-neutral-950);
+  --neutral-solid-hover: var(--dga-neutral-800);
+  --neutral-solid-pressed: var(--dga-neutral-600);
+  --neutral-solid-foreground: var(--dga-white);
+
+  /* Chips: the primary one is background-primary-50 / -200 / -400 with
+     text-primary-sa-flag; a selected neutral one is
+     chip-background-neutral-selected. */
+  --chip-primary-foreground: var(--dga-sa-800);
+  --chip-primary-hover: var(--dga-sa-200);
+  --chip-primary-pressed: var(--dga-sa-400);
+  --chip-neutral-pressed: var(--dga-neutral-300);
+  --chip-neutral-selected: var(--dga-neutral-700);
+  --chip-neutral-selected-foreground: var(--dga-white);
+
   /* Links: link-primary-*. */
   --link: var(--dga-sa-600);
   --link-hover: var(--dga-sa-400);
@@ -149,6 +166,13 @@
   --chart-3: var(--dga-sa-300);
   --chart-4: var(--dga-red-400);
   --chart-5: var(--dga-gold-400);
+  /* One hue in three strengths, from DGA's brand chart style: 2 is the
+     series itself (background-primary), 1 the most of something, 3 the least. */
+  --chart-brand-1: var(--dga-sa-900);
+  --chart-brand-2: var(--dga-sa-600);
+  --chart-brand-3: var(--dga-sa-400);
+  /* Border/border-background-white: the grid line behind a chart. */
+  --chart-grid: var(--dga-neutral-100);
 
   --surface: var(--dga-neutral-25);
   --surface-foreground: var(--foreground);
@@ -179,6 +203,23 @@
   --muted: var(--dga-neutral-700);
   --accent: var(--dga-neutral-700);
   --pressed: var(--dga-neutral-600);
+
+  /* Black on a dark surface would vanish, so the neutral fill inverts. */
+  --neutral-solid: var(--dga-neutral-25);
+  --neutral-solid-hover: var(--dga-neutral-200);
+  --neutral-solid-pressed: var(--dga-neutral-400);
+  --neutral-solid-foreground: var(--dga-neutral-950);
+
+  --chip-primary-foreground: var(--dga-sa-100);
+  --chip-primary-hover: color-mix(in srgb, var(--dga-sa-600) 35%, transparent);
+  --chip-primary-pressed: color-mix(
+    in srgb,
+    var(--dga-sa-600) 50%,
+    transparent
+  );
+  --chip-neutral-pressed: var(--dga-neutral-500);
+  --chip-neutral-selected: var(--dga-neutral-200);
+  --chip-neutral-selected-foreground: var(--dga-neutral-950);
 
   /* The 600 green is too dark for text on these surfaces. */
   --link: var(--dga-sa-400);
@@ -236,6 +277,12 @@
   --tooltip: var(--dga-white);
   --tooltip-foreground: var(--dga-neutral-800);
 
+  /* On a dark surface the strongest step is the lightest one. */
+  --chart-brand-1: var(--dga-sa-200);
+  --chart-brand-2: var(--dga-sa-400);
+  --chart-brand-3: var(--dga-sa-600);
+  --chart-grid: var(--dga-neutral-700);
+
   --overlay: rgb(0 0 0 / 0.6);
 
   --sidebar: var(--dga-neutral-950);
@@ -275,6 +322,18 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-pressed: var(--pressed);
+  --color-neutral-solid: var(--neutral-solid);
+  --color-neutral-solid-hover: var(--neutral-solid-hover);
+  --color-neutral-solid-pressed: var(--neutral-solid-pressed);
+  --color-neutral-solid-foreground: var(--neutral-solid-foreground);
+  --color-chip-primary-foreground: var(--chip-primary-foreground);
+  --color-chip-primary-hover: var(--chip-primary-hover);
+  --color-chip-primary-pressed: var(--chip-primary-pressed);
+  --color-chip-neutral-pressed: var(--chip-neutral-pressed);
+  --color-chip-neutral-selected: var(--chip-neutral-selected);
+  --color-chip-neutral-selected-foreground: var(
+    --chip-neutral-selected-foreground
+  );
   --color-link: var(--link);
   --color-link-hover: var(--link-hover);
   --color-border: var(--border);
@@ -329,6 +388,10 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-brand-1: var(--chart-brand-1);
+  --color-chart-brand-2: var(--chart-brand-2);
+  --color-chart-brand-3: var(--chart-brand-3);
+  --color-chart-grid: var(--chart-grid);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

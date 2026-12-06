@@ -24,8 +24,8 @@ export function UnverifiedNotice({
       <AlertDescription>
         <p>
           Check the spelling. If you are sure it is right, you can save it
-          unchecked; the connection check will keep reporting it until it can be
-          read.
+          unchecked. It stays marked &quot;Not confirmed&quot; until you check
+          it again from this page, or the connection check reads it.
         </p>
         <Button
           type="button"

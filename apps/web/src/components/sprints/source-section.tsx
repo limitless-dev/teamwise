@@ -5,19 +5,34 @@ import { Alert, AlertDescription, AlertTitle } from "@teamwise/ui";
 
 import { plural } from "@/lib/format";
 
-import { OpenIssuesCard, SprintCard } from "./sprint-card";
-import { sprintDates } from "./sprint-helpers";
+import {
+  BacklogCard,
+  OpenIssuesCard,
+  SprintCard,
+  UpcomingSprintCard,
+} from "./sprint-card";
+import { BACKLOG, withoutSubtasks, type MoveTarget } from "./sprint-helpers";
 
 function Board({ board }: { board: SourceBoard }) {
   if (board.boardType !== "scrum") {
     return (
       <OpenIssuesCard
-        title={`${plural(board.openIssues.length, "open issue")} on ${board.boardName}`}
+        title={`${plural(withoutSubtasks(board.openIssues).length, "open issue")} on ${board.boardName}`}
         reason="This board has no sprints, so its open issues are listed."
         issues={board.openIssues}
       />
     );
   }
+  // Issues move between the sprints of their own board and its Backlog.
+  const places: Array<MoveTarget> = [
+    ...[...board.activeSprints, ...board.upcomingSprints].map((sprint) => ({
+      sprintId: sprint.id,
+      name: sprint.name,
+    })),
+    BACKLOG,
+  ];
+  const otherThan = (sprintId: number | null) =>
+    places.filter((place) => place.sprintId !== sprintId);
   return (
     <div className="flex flex-col gap-3">
       {board.activeSprints.length === 0 ? (
@@ -26,22 +41,26 @@ function Board({ board }: { board: SourceBoard }) {
         </p>
       ) : (
         board.activeSprints.map((sprint) => (
-          <SprintCard key={sprint.id} sprint={sprint} />
+          <SprintCard
+            key={sprint.id}
+            sprint={sprint}
+            moveTargets={otherThan(sprint.id)}
+          />
         ))
       )}
-      {board.upcomingSprints.length > 0 ? (
-        <p className="text-muted-foreground text-sm">
-          <span className="text-foreground font-medium">Up next:</span>{" "}
-          {board.upcomingSprints
-            .map((sprint) => {
-              const dates = sprintDates(sprint.startDate, sprint.endDate);
-              return dates
-                ? `${sprint.name} (${dates})`
-                : `${sprint.name} (dates not set)`;
-            })
-            .join(", ")}
-        </p>
-      ) : null}
+      {board.upcomingSprints.map((sprint) => (
+        <UpcomingSprintCard
+          key={sprint.id}
+          sprint={sprint}
+          moveTargets={otherThan(sprint.id)}
+        />
+      ))}
+      <BacklogCard
+        boardName={board.boardName}
+        issues={board.backlog}
+        total={board.backlogTotal}
+        moveTargets={otherThan(null)}
+      />
     </div>
   );
 }
@@ -66,7 +85,10 @@ export function SourceSection({ source }: { source: JiraSourceWork }) {
         </Alert>
       ) : source.boards.length === 0 ? (
         <OpenIssuesCard
-          title={plural(source.openIssues.length, "open issue")}
+          title={plural(
+            withoutSubtasks(source.openIssues).length,
+            "open issue"
+          )}
           reason="This Jira Source has no board, so its open issues are listed."
           issues={source.openIssues}
         />

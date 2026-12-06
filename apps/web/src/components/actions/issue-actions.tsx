@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRightLeftIcon,
   ExternalLinkIcon,
@@ -285,9 +285,12 @@ function IssueActionForm({
 export function IssueActionsMenu({
   issueKey,
   url,
+  more = [],
 }: {
   issueKey: string;
   url: string | null;
+  /** What else the screen can do with this issue, listed after the three. */
+  more?: Array<{ label: string; icon: ReactNode; onSelect: () => void }>;
 }) {
   const [action, setAction] = useState<IssueAction | null>(null);
   const open = setAction;
@@ -331,6 +334,12 @@ export function IssueActionsMenu({
             <UserRoundIcon />
             Reassign
           </DropdownMenuItem>
+          {more.map((item) => (
+            <DropdownMenuItem key={item.label} onClick={item.onSelect}>
+              {item.icon}
+              {item.label}
+            </DropdownMenuItem>
+          ))}
           {url ? (
             <>
               <DropdownMenuSeparator />

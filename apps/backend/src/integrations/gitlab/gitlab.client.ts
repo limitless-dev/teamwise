@@ -1,12 +1,14 @@
 import type { SystemConfig } from "../../config/config";
-import { IntegrationHttp } from "../http/integration-http";
+import { IntegrationHttp, pathBelow } from "../http/integration-http";
 import {
   gitlabApprovalsSchema,
   gitlabBranchListSchema,
   gitlabBranchSchema,
   gitlabCompareSchema,
   gitlabDiffListSchema,
+  gitlabDiscussionListSchema,
   gitlabEventListSchema,
+  gitlabFileSchema,
   gitlabGraphqlVulnerabilitiesSchema,
   gitlabMergeRequestListSchema,
   gitlabMergeRequestSchema,
@@ -17,8 +19,11 @@ import {
   gitlabProjectListSchema,
   gitlabProjectSchema,
   gitlabTagListSchema,
+  gitlabTestReportSchema,
+  gitlabTestReportSummarySchema,
   gitlabTodoListSchema,
   gitlabTokenSchema,
+  gitlabUserListSchema,
   gitlabUserSchema,
   gitlabVulnerabilityListSchema,
 } from "./gitlab.schemas";
@@ -74,8 +79,10 @@ export type VulnerabilityQueryDetail = "full" | "basic";
  */
 export class GitlabClient {
   readonly http: IntegrationHttp;
+  private readonly baseUrl: string | null;
 
   constructor(options: GitlabClientOptions) {
+    this.baseUrl = options.baseUrl;
     this.http = new IntegrationHttp({
       system: "gitlab",
       baseUrl: options.baseUrl,
@@ -98,6 +105,46 @@ export class GitlabClient {
       path: "/api/v4/user",
       schema: gitlabUserSchema,
     });
+  }
+
+  /**
+   * Active people, bots left out, whose name or username matches `search`.
+   * An instance too old to know `humans` ignores it and lists bots too.
+   */
+  searchUsers(options: { search: string; perPage?: number }) {
+    return this.http.request({
+      path: "/api/v4/users",
+      query: {
+        search: options.search,
+        active: true,
+        humans: true,
+        per_page: options.perPage ?? 20,
+      },
+      schema: gitlabUserListSchema,
+    });
+  }
+
+  /** The person with exactly this username: a list of one, or of none. */
+  findUser(username: string) {
+    return this.http.request({
+      path: "/api/v4/users",
+      query: { username },
+      schema: gitlabUserListSchema,
+    });
+  }
+
+  /**
+   * Where an avatar address from a GitLab answer sits below the base URL, or
+   * null when GitLab points somewhere else (Gravatar), which teamwise does
+   * not read.
+   */
+  avatarPath(url: string): string | null {
+    return pathBelow(this.baseUrl, url);
+  }
+
+  /** The picture at a path from `avatarPath`, read with the token. */
+  readAvatar(path: string) {
+    return this.http.image({ path, maxBytes: 2_000_000 });
   }
 
   /** The token owner's pending to-do items: mentions, review requests and so on. */
@@ -213,6 +260,27 @@ export class GitlabClient {
     });
   }
 
+  /**
+   * What a pipeline's tests came to, per suite. Empty when no job of the
+   * pipeline publishes a JUnit report.
+   */
+  getPipelineTestReportSummary(project: GitlabProjectRef, pipelineId: number) {
+    return this.http.request({
+      path: `${projectPath(project)}/pipelines/${pipelineId}/test_report_summary`,
+      schema: gitlabTestReportSummarySchema,
+    });
+  }
+
+  /** Every test of a pipeline with its result and the time it took. */
+  getPipelineTestReport(project: GitlabProjectRef, pipelineId: number) {
+    return this.http.request({
+      path: `${projectPath(project)}/pipelines/${pipelineId}/test_report`,
+      schema: gitlabTestReportSchema,
+      // A large suite makes a large report; give GitLab time to build it.
+      timeoutMs: 60_000,
+    });
+  }
+
   listTags(project: GitlabProjectRef, options: { perPage?: number } = {}) {
     return this.http.request({
       path: `${projectPath(project)}/repository/tags`,
@@ -298,19 +366,55 @@ export class GitlabClient {
   listMergeRequestDiffs(
     project: GitlabProjectRef,
     iid: number,
-    options: { perPage?: number } = {}
+    options: { perPage?: number; page?: number } = {}
   ) {
     return this.http.request({
       path: `${projectPath(project)}/merge_requests/${iid}/diffs`,
-      query: { per_page: options.perPage ?? 30 },
+      query: { per_page: options.perPage ?? 30, page: options.page },
       schema: gitlabDiffListSchema,
     });
+  }
+
+  /**
+   * One file as it is at a commit, branch or tag. GitLab sends the text
+   * base64-encoded; `content` here is already decoded.
+   */
+  async getFile(project: GitlabProjectRef, path: string, ref: string) {
+    const response = await this.http.request({
+      path: `${projectPath(project)}/repository/files/${encodeURIComponent(path)}`,
+      query: { ref },
+      schema: gitlabFileSchema,
+    });
+    const { content, encoding } = response.data;
+    return {
+      ...response,
+      data: {
+        ...response.data,
+        content:
+          encoding === "base64"
+            ? Buffer.from(content, "base64").toString("utf8")
+            : content,
+      },
+    };
   }
 
   getMergeRequestApprovals(project: GitlabProjectRef, iid: number) {
     return this.http.request({
       path: `${projectPath(project)}/merge_requests/${iid}/approvals`,
       schema: gitlabApprovalsSchema,
+    });
+  }
+
+  /** What was said on a Merge Request, thread by thread, the oldest first. */
+  listMergeRequestDiscussions(
+    project: GitlabProjectRef,
+    iid: number,
+    options: { perPage?: number } = {}
+  ) {
+    return this.http.request({
+      path: `${projectPath(project)}/merge_requests/${iid}/discussions`,
+      query: { per_page: options.perPage ?? 100 },
+      schema: gitlabDiscussionListSchema,
     });
   }
 

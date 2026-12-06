@@ -6,12 +6,13 @@ import {
   type AttentionView,
   type EnvironmentsView,
   type MergeRequestsView,
-  type QualityView,
   type RefreshRequest,
   type RefreshStatus,
   type ReleasesView,
   type SprintsView,
+  type TestsView,
   type TimelineView,
+  type VulnerabilitiesView,
 } from "@teamwise/contracts";
 
 import { RefreshService } from "../../collect/refresh.service";
@@ -71,9 +72,14 @@ export class DashboardsController {
     return this.dashboards.timeline();
   }
 
-  @Get("quality")
-  quality(): Promise<QualityView> {
-    return this.dashboards.quality();
+  @Get("tests")
+  tests(): Promise<TestsView> {
+    return this.dashboards.tests();
+  }
+
+  @Get("vulnerabilities")
+  vulnerabilities(): Promise<VulnerabilitiesView> {
+    return this.dashboards.vulnerabilities();
   }
 
   @Get("refresh")

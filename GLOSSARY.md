@@ -52,6 +52,62 @@ _Avoid_: Version, Jira version, deployment
 One dependency manifest inside a **Repository** (for example a single `package.json` or `pom.xml`). A **Repository** may hold several.
 _Avoid_: Module, service, library
 
+**Area**:
+A named part of a **Repository**, made of paths, that the team lead thinks of as one thing (payments, checkout). Teamwise proposes **Areas** from the folders and **Packages**; the lead names, merges and splits them.
+_Avoid_: Module, component, folder
+
+**Author**:
+A person named in a **Repository**'s history as having written a change. The lead sorts each **Author** once: a **Member**, someone who has **Left**, or ignored (a bot, another team). Until sorted, an **Author** is unknown.
+_Avoid_: Committer, contributor, developer
+
+**Left**:
+Said of an **Author** who no longer works with the lead. What only they knew of an **Area** counts as gone.
+_Avoid_: Inactive, former, departed
+
+**Finding**:
+Something teamwise worked out from the history of the code or of the team's work, rather than read from Jira or GitLab as it stands, that the lead may act on. Its figures are teamwise's own. A model may give its own order of **Findings** about code and process; nothing about a **Member** is ever ranked or rated, by teamwise or by a model.
+_Avoid_: Insight (the name of the area of the app, not of one item), alert, issue
+
+**Tracked**, **Accepted** (of a **Finding**):
+What the lead has done about a **Finding**, which is otherwise open. **Tracked**: it became a Jira issue. **Accepted**: the lead chose to live with it, for a stated reason; it returns only if it gets worse. Either way a **Finding** ends when the code or the history no longer shows it, whatever Jira says.
+_Avoid_: Dismissed (said of an attention item), resolved, ignored
+
+**Experiment**:
+One change in how the team works that it agrees to try for a sprint, tied to one measure teamwise already works out. The next sprint shows the measure before and after; the lead, not teamwise, decides whether it worked.
+_Avoid_: Action item, improvement, goal
+
+**Fix**:
+A change that names the key of a Jira issue of type Bug. The files it touched are where the bug lived; the earlier change to the same lines is its probable origin, which is said of a change, never of a person.
+_Avoid_: Bugfix, patch, hotfix (a **Fix** made straight on a late **Environment**)
+
+**Knowledge** (of an **Area**):
+What a person can be expected to know of an **Area**: the lines they wrote that still stand and how recently they worked there, with reviewing changes there counting for part. It fades after a year without touching the **Area**. An **Area** has a single owner when one **Member** holds most of it and nobody else a meaningful share; it is orphaned when those who held it have **Left**.
+_Avoid_: Ownership (nobody is assigned), expertise, bus factor
+
+**Stage**:
+One of the fixed steps a story passes through: Not started, Building, In review, In QA, Waiting to ship, Done. The lead maps each board's Jira statuses onto **Stages** once, so time can be compared across boards.
+_Avoid_: Status (Jira's own word, different per board), phase, column
+
+**Strain signal**:
+A pattern over weeks suggesting a **Member** is carrying too much: work outside the working hours set in Settings, far more in progress than they usually hold, reviews piling on them. It is something for the lead to ask about, not a verdict, and one late night is not one.
+_Avoid_: Burnout score, overtime, alert
+
+**Status** (of a **Merge Request**):
+The one thing an open **Merge Request** is waiting on, the first of these that holds: **Draft** (its author has not marked it ready), **Conflicts**, **Pipeline failed** (both back with its author), **Approved** (every approval its rules ask for is given; it waits to be merged), **No reviewer** (nobody was asked), **In review** (with the reviewers who have not approved). Teamwise works it out from what GitLab says; GitLab has no such field.
+_Avoid_: State, stage, health
+
+**Backlog**:
+The open issues of a scrum board that are in no active or upcoming sprint, in the order the board ranks them. It is planned work, so nothing in it counts toward a **Member**'s workload or the lead's attention.
+_Avoid_: Icebox, unplanned, open issues
+
+**Sub-task**:
+An issue that belongs to one parent issue, usually a story, and carries one person's part of it. It is wherever its parent is: in the same sprint, or the **Backlog**. A sprint's progress counts parents; a **Member**'s workload counts the **Sub-tasks** they hold.
+_Avoid_: Task (a Jira issue type of its own), child issue
+
+**QA**:
+The person who tests an issue, named in a Jira field of its own beside the assignee, who is usually the developer. An issue need not have one.
+_Avoid_: Tester, reviewer, second assignee
+
 **Stale**:
 Said of an open **Merge Request** with no activity for longer than the team lead's threshold.
 _Avoid_: Old, abandoned
@@ -63,3 +119,7 @@ _Avoid_: Stuck, blocked
 **Blocked**:
 Said of an issue that Jira flags as impeded or holds in a status named as blocked. Unlike **Stalled**, it is something a person declared, not something teamwise inferred.
 _Avoid_: Stuck, stalled
+
+**Do first**, **Do next**, **Can wait**:
+The three priorities of what needs the team lead's attention. **Do first**: someone is waiting on the lead, or something is broken or **Blocked**. **Do next**: work that is slowing down, or the lead's own that is pressing. **Can wait**: the lead's own, with nobody waiting and no date close. Teamwise decides the priority by fixed rules; a model does not.
+_Avoid_: Urgent, critical, P1

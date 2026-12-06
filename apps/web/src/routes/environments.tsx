@@ -17,7 +17,6 @@ import {
   environmentsQueryOptions,
   useEnvironments,
 } from "@/hooks/api/use-dashboards";
-import { FreshnessBar } from "@/components/dashboard/freshness-bar";
 import { ProjectHeading } from "@/components/dashboard/markers";
 import {
   summarise,
@@ -43,6 +42,7 @@ function EnvironmentsPage() {
       className="max-w-6xl"
       title="Environments"
       description="How far apart the branches of each Repository are along its Promotion Paths, and what the latest pipeline on each branch said. Teamwise reads branches and pipelines; it cannot see what is running."
+      freshness={view?.freshness}
     >
       {environments.isError ? (
         <QueryError
@@ -50,8 +50,6 @@ function EnvironmentsPage() {
           onRetry={() => void environments.refetch()}
         />
       ) : null}
-
-      {view ? <FreshnessBar freshness={view.freshness} /> : null}
 
       {environments.isPending ? (
         <div className="flex flex-col gap-4">

@@ -52,9 +52,10 @@ function NavHeaderLogo({ className, ...props }: React.ComponentProps<"div">) {
 
 // A header link or action: the full 72 high, with a 6px bar along its
 // bottom. Hover is a grey fill and bar; the current one is the brand fill
-// with white text and a light green bar.
+// with white text and a light green bar, which stays light green while it
+// is hovered or pressed.
 const ITEM =
-  "text-foreground hover:bg-accent active:bg-pressed hover:after:bg-sidebar-indicator active:after:bg-heading data-active:bg-primary data-active:text-primary-foreground data-active:hover:bg-primary-hover data-active:active:bg-primary-pressed data-active:after:bg-primary-indicator disabled:text-disabled-foreground aria-disabled:text-disabled-foreground focus-visible:focus-ring-inset relative inline-flex h-18 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm px-4 py-2 text-base font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-1.5 after:rounded-full disabled:pointer-events-none disabled:after:hidden aria-disabled:pointer-events-none aria-disabled:after:hidden data-active:font-semibold [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-6";
+  "text-foreground hover:bg-accent active:bg-pressed hover:after:bg-sidebar-indicator active:after:bg-heading data-active:bg-primary data-active:text-primary-foreground data-active:hover:bg-primary-hover data-active:active:bg-primary-pressed data-active:after:bg-primary-indicator data-active:hover:after:bg-primary-indicator data-active:active:after:bg-primary-indicator disabled:text-disabled-foreground aria-disabled:text-disabled-foreground focus-visible:focus-ring-inset relative inline-flex h-18 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm px-4 py-2 text-base font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-1.5 after:rounded-full disabled:pointer-events-none disabled:after:hidden aria-disabled:pointer-events-none aria-disabled:after:hidden data-active:font-semibold [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-6";
 
 function NavHeaderItems({ className, ...props }: React.ComponentProps<"nav">) {
   return (

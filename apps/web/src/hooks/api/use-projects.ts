@@ -145,6 +145,19 @@ export function useReplaceFlow(repositoryId: string) {
   });
 }
 
+export type CheckableKind = "jira-sources" | "repositories";
+
+/** Asks Jira or GitLab again whether a Jira Source or Repository exists. */
+export function useCheckAgain(kind: CheckableKind) {
+  const invalidate = useInvalidateProjects();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      (await apiClient.post<JiraSource | Repository>(`/${kind}/${id}/check`))
+        .data,
+    onSuccess: invalidate,
+  });
+}
+
 export type RemovableKind = "teams" | "jira-sources" | "repositories";
 
 /** Removes a Team, Jira Source or Repository by ID. */

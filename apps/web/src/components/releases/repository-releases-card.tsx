@@ -1,9 +1,7 @@
-import { useState } from "react";
 import { TagIcon, TriangleAlertIcon } from "lucide-react";
 
 import type { IssueDirectory, RepositoryReleases } from "@teamwise/contracts";
 import {
-  Button,
   Card,
   Table,
   TableBody,
@@ -14,10 +12,10 @@ import {
 } from "@teamwise/ui";
 
 import { formatDate, plural, timeAgo } from "@/lib/format";
+import { usePages } from "@/hooks/use-table";
 import { ExternalLink, IssueKeys } from "@/components/dashboard/markers";
+import { TablePager } from "@/components/dashboard/table-pager";
 import { waitedFor } from "@/components/environments/gap-summary";
-
-import { LISTED_RELEASES } from "./release-counts";
 
 const LABEL = "text-muted-foreground text-xs font-medium";
 
@@ -32,10 +30,9 @@ export function RepositoryReleasesCard({
   repository: RepositoryReleases;
   issues: IssueDirectory;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const { releases, unreleased, productionBranch } = repository;
   const latest = releases[0];
-  const listed = showAll ? releases : releases.slice(0, LISTED_RELEASES);
+  const pages = usePages(releases, 10, "releases");
   const branch = productionBranch ? (
     <code className="font-mono text-xs">{productionBranch}</code>
   ) : (
@@ -162,7 +159,7 @@ export function RepositoryReleasesCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {listed.map((release) => (
+                  {pages.visible.map((release) => (
                     <TableRow key={release.tag}>
                       <TableCell className="ps-4 font-mono">
                         <ExternalLink href={release.url}>
@@ -182,22 +179,7 @@ export function RepositoryReleasesCard({
                   ))}
                 </TableBody>
               </Table>
-              {releases.length > LISTED_RELEASES ? (
-                <div className="flex justify-end border-t px-4 py-2">
-                  <Button
-                    variant="link"
-                    size="xs"
-                    className="h-auto px-0"
-                    onClick={() => {
-                      setShowAll((value) => !value);
-                    }}
-                  >
-                    {showAll
-                      ? "Show fewer"
-                      : `Show all ${releases.length} Releases`}
-                  </Button>
-                </div>
-              ) : null}
+              <TablePager pages={pages} noun="Releases" className="px-4" />
             </div>
           ) : null}
         </>

@@ -6,18 +6,19 @@ A personal dashboard for a team lead: the Projects you lead, their Teams, Jira s
 
 ## What it shows
 
-| Screen                       | What it answers                                                                                                                                                                                                                                          |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needs my attention           | What is waiting on you (review requests, mentions in GitLab and Jira, to-dos, issues assigned to you), and what in your Projects needs a push (failed pipelines, stale Merge Requests, blocked, stalled and unassigned issues, serious vulnerabilities). |
-| Sprints and workload         | The active sprint of each Jira Source with its issues and progress, and what each Member is carrying.                                                                                                                                                    |
-| Merge Requests               | Open and recently merged Merge Requests across your Repositories.                                                                                                                                                                                        |
-| Environments                 | Each Repository's Environments with their latest pipeline result, and the Gap along each Promotion Path in both directions: what is waiting to move, and what exists only downstream.                                                                    |
-| Releases                     | The tags of each Repository, what each contained, what is on the production branch unreleased, and Jira's versions.                                                                                                                                      |
-| Timeline                     | Releases, Promotions, sprint dates and due dates, behind and ahead.                                                                                                                                                                                      |
-| Coverage and vulnerabilities | Coverage per Repository with its trend, and GitLab's dependency-scanning findings per Package: open, resolved, dismissed.                                                                                                                                |
-| Ask                          | Questions in plain language, answered by the company's LLM from what teamwise has collected.                                                                                                                                                             |
+| Screen               | What it answers                                                                                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Needs my attention   | What is waiting on you (review requests, mentions in GitLab and Jira, to-dos, issues assigned to you), and what in your Projects needs a push (failed pipelines, stale Merge Requests, blocked, stalled and unassigned issues, serious vulnerabilities).   |
+| Sprints and workload | Each active sprint with its issues and progress, the sprint after it, the Backlog, and what each Member is carrying. A story opens onto its Sub-tasks and linked issues; ticked issues can be assigned, given a QA, moved or commented on together.        |
+| Merge Requests       | Open and recently merged Merge Requests across your Repositories.                                                                                                                                                                                          |
+| Environments         | Each Repository's Environments with their latest pipeline result, and the Gap along each Promotion Path in both directions: what is waiting to move, and what exists only downstream.                                                                      |
+| Releases             | The tags of each Repository, what each contained, what is on the production branch unreleased, and Jira's versions.                                                                                                                                        |
+| Timeline             | Releases, Promotions, sprint dates and due dates, behind and ahead.                                                                                                                                                                                        |
+| Tests and coverage   | Per Repository, from the newest finished pipeline on its coverage branch: how many tests there are and how they ended, the suites, the failed and slowest tests with the time each took, total test time, pipeline time and coverage, each with its trend. |
+| Vulnerabilities      | GitLab's dependency-scanning findings per Package: open, resolved, dismissed.                                                                                                                                                                              |
+| Ask                  | Questions in plain language, answered by the company's LLM from what teamwise has collected.                                                                                                                                                               |
 
-From an issue or Merge Request row you can comment, change status, reassign or approve. Each shows exactly what will be sent before you confirm, and each is recorded under Activity. AI writes briefings, summaries, risk notes and comment drafts; it never sends anything.
+From an issue or Merge Request row you can comment, change status, reassign or approve. Each shows exactly what will be sent before you confirm, and each is recorded under Activity. On the Sprints screen the same goes for several issues at once: tick them, then assign them or their Sub-tasks, set their QA, change their status, move them to another sprint or the Backlog, or comment. The preview lists every issue and what will happen to it, and one that Jira refuses does not stop the others. A Merge Request row also opens its comments and its AI summaries beside the list: every summary is kept with who asked for it, and the row shows when the latest one was written before new commits. AI writes briefings, summaries, risk notes and comment drafts; it never sends anything.
 
 Data is collected in the background on intervals you set (Settings > Refresh and thresholds) and every screen says how old its data is.
 
@@ -45,7 +46,7 @@ This is the real test: teamwise was built on a machine that cannot reach Jira or
 
 1. Create the tokens.
    - **Jira**: Profile > Personal Access Tokens > Create token.
-   - **GitLab**: User settings > Access tokens, with the `read_api` and `read_user` scopes. That is enough for everything teamwise reads. To approve and comment on Merge Requests from teamwise too, use `api` instead of `read_api`; you can start read-only and change the token later.
+   - **GitLab**: User settings > Access tokens, with the `read_api`, `read_user` and `read_repository` scopes. That is enough for everything teamwise reads; `read_repository` lets it clone each Repository into its data folder (`.data`, or `DATA_DIR`), which the Insights are worked out from. To approve and comment on Merge Requests from teamwise too, use `api` instead of `read_api`; you can start read-only and change the token later.
    - **LLM gateway** (optional): an API key for the company's OpenAI-compatible gateway.
 2. Edit `.env`:
    ```
@@ -57,7 +58,7 @@ This is the real test: teamwise was built on a machine that cannot reach Jira or
    ```
 3. Restart `pnpm dev`. Switching between simulated and live clears everything collected under the other mode (and the Activity list), so the two never mix. Your Projects and settings are kept; delete the example Projects if you seeded them.
 4. Under **Settings > Projects**, add a Project with its Jira Sources and Repositories, and set up each Repository's Environments.
-5. Add the people you work with under **Settings > Members** and group them into Teams on each Project, so workload can be shown per person.
+5. Add the people you work with under **Settings > Members** and group them into Teams on each Project, so workload can be shown per person. Search for each person by name or username: teamwise looks in Jira and GitLab, shows their avatar, and fills in both usernames. The usernames can also be typed.
 6. Open **Connection check** and run it. Each row is one kind of data teamwise depends on, with what was found and, for anything that failed, the request, the reason and what to do. **Copy as text** gives a report with no addresses or tokens in it, for sharing when something needs fixing.
 
 Tokens live only in `.env`, which is git-ignored. The app has no login and listens on `127.0.0.1` only.
@@ -70,7 +71,10 @@ Three things are the likeliest to need adjusting, and the connection check has a
 
 - **Vulnerabilities.** The GraphQL query was written from GitLab's documentation. If your version rejects it, teamwise falls back to a simpler query, then to the older REST endpoint, and the row says which one answered.
 - **Jira mentions.** Jira Server has no mention search, so teamwise searches comment text for your username and then looks for the `[~username]` markup. The row says whether a real mention was confirmed.
+- **Tests.** GitLab knows a pipeline's tests only when a CI job uploads a JUnit file under `artifacts:reports:junit`. A Repository whose pipelines do not shows coverage and pipeline time but no tests, and its row says so.
 - **Story points.** The field is found by its name ("Story Points"). If your Jira names it differently, sprint totals count issues instead.
+- **QA.** Who tests an issue is read from a Jira user field named "QA", "Tester" or similar, which is separate from the assignee. If yours has another name, put its name or ID in `JIRA_QA_FIELD`; the connection check says which field was found. Without one, issues show their assignee only.
+- **Avatars.** Teamwise reads them with the tokens, and only from the Jira and GitLab addresses in `.env`. If your Jira wants a browser session for avatars, or your GitLab keeps them elsewhere, the row is a warning and people are shown by their initials.
 
 One limit is not a bug: a Gap is measured in commits, so a Promotion made by squash merge leaves the source looking permanently ahead.
 

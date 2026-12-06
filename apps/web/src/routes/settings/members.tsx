@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import type { Member } from "@teamwise/contracts";
 import {
-  Avatar,
   Badge,
   Button,
   Empty,
@@ -14,6 +13,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  SearchBox,
   Table,
   TableBody,
   TableCell,
@@ -28,12 +28,30 @@ import {
   useDeleteMember,
   useMembers,
 } from "@/hooks/api/use-members";
+import { usePages } from "@/hooks/use-table";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { TablePager } from "@/components/dashboard/table-pager";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { MemberAvatar } from "@/components/members/member-avatar";
 import { MemberFormDialog } from "@/components/members/member-form-dialog";
 
 const Missing = () => <span className="text-muted-foreground">Not set</span>;
+
+const NO_MEMBERS: Array<Member> = [];
+
+/** Whether every word of the search is in the Member's name, usernames or Teams. */
+function matches(member: Member, words: ReadonlyArray<string>): boolean {
+  const text = [
+    member.displayName,
+    member.jiraUsername,
+    member.gitlabUsername,
+    ...member.teams.flatMap((team) => [team.name, team.projectName]),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
+}
 
 function MembersPage() {
   const members = useMembers();
@@ -42,7 +60,16 @@ function MembersPage() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState<Member | null>(null);
 
-  const rows = members.data ?? [];
+  const [query, setQuery] = useState("");
+
+  const rows = members.data ?? NO_MEMBERS;
+  const found = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length === 0
+      ? rows
+      : rows.filter((member) => matches(member, words));
+  }, [rows, query]);
+  const pages = usePages(found, 20, "members");
 
   return (
     <Page
@@ -88,76 +115,105 @@ function MembersPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Jira username</TableHead>
-                <TableHead>GitLab username</TableHead>
-                <TableHead>Teams</TableHead>
-                <TableHead className="w-0">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((member) => (
-                <TableRow key={member.id}>
-                  <TableCell className="font-medium">
-                    <span className="inline-flex items-center gap-2">
-                      <Avatar name={member.displayName} size="sm" />
-                      {member.displayName}
-                    </span>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {member.jiraUsername ?? <Missing />}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {member.gitlabUsername ?? <Missing />}
-                  </TableCell>
-                  <TableCell>
-                    {member.teams.length === 0 ? (
-                      <span className="text-muted-foreground">None</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {member.teams.map((team) => (
-                          <Badge key={team.id} variant="secondary">
-                            {team.projectName} / {team.name}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit ${member.displayName}`}
-                        onClick={() => {
-                          setEditing(member);
-                        }}
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete ${member.displayName}`}
-                        onClick={() => {
-                          setDeleting(member);
-                        }}
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <SearchBox
+              size="sm"
+              aria-label="Search Members"
+              placeholder="Search by name, username or Team"
+              className="w-72 max-w-full"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+              onClear={() => {
+                setQuery("");
+              }}
+            />
+            {query.trim() !== "" && !members.isPending ? (
+              <p role="status" className="text-muted-foreground text-sm">
+                {found.length} of {rows.length} Members
+              </p>
+            ) : null}
+          </div>
+          {found.length === 0 && !members.isPending ? (
+            <p className="text-muted-foreground text-sm">
+              No Member matches &ldquo;{query.trim()}&rdquo;.
+            </p>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Jira username</TableHead>
+                    <TableHead>GitLab username</TableHead>
+                    <TableHead>Teams</TableHead>
+                    <TableHead className="w-0">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pages.visible.map((member) => (
+                    <TableRow key={member.id}>
+                      <TableCell className="font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <MemberAvatar member={member} size="sm" />
+                          {member.displayName}
+                        </span>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {member.jiraUsername ?? <Missing />}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {member.gitlabUsername ?? <Missing />}
+                      </TableCell>
+                      <TableCell>
+                        {member.teams.length === 0 ? (
+                          <span className="text-muted-foreground">None</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {member.teams.map((team) => (
+                              <Badge key={team.id} variant="secondary">
+                                {team.projectName} / {team.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Edit ${member.displayName}`}
+                            onClick={() => {
+                              setEditing(member);
+                            }}
+                          >
+                            <PencilIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete ${member.displayName}`}
+                            onClick={() => {
+                              setDeleting(member);
+                            }}
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePager pages={pages} noun="Members" className="px-4" />
+            </div>
+          )}
+        </>
       )}
 
       <MemberFormDialog open={creating} onOpenChange={setCreating} />

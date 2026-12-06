@@ -10,11 +10,12 @@ import type {
   EnvironmentsView,
   MergeRequestsView,
   PollingKind,
-  QualityView,
   RefreshStatus,
   ReleasesView,
   SprintsView,
+  TestsView,
   TimelineView,
+  VulnerabilitiesView,
 } from "@teamwise/contracts";
 
 import { apiClient } from "@/lib/api/client";
@@ -45,8 +46,9 @@ export const releasesQueryOptions = () =>
   dashboard<ReleasesView>("releases", "/releases");
 export const timelineQueryOptions = () =>
   dashboard<TimelineView>("timeline", "/timeline");
-export const qualityQueryOptions = () =>
-  dashboard<QualityView>("quality", "/quality");
+export const testsQueryOptions = () => dashboard<TestsView>("tests", "/tests");
+export const vulnerabilitiesQueryOptions = () =>
+  dashboard<VulnerabilitiesView>("vulnerabilities", "/vulnerabilities");
 export const refreshStatusQueryOptions = () =>
   dashboard<RefreshStatus>("refresh", "/refresh");
 
@@ -56,7 +58,8 @@ export const useMergeRequests = () => useQuery(mergeRequestsQueryOptions());
 export const useSprints = () => useQuery(sprintsQueryOptions());
 export const useReleases = () => useQuery(releasesQueryOptions());
 export const useTimeline = () => useQuery(timelineQueryOptions());
-export const useQuality = () => useQuery(qualityQueryOptions());
+export const useTests = () => useQuery(testsQueryOptions());
+export const useVulnerabilities = () => useQuery(vulnerabilitiesQueryOptions());
 export const useRefreshStatus = () => useQuery(refreshStatusQueryOptions());
 
 /** Collects the given kinds now; resolves when the new data is stored. */
@@ -70,23 +73,30 @@ export function useRefreshNow() {
   });
 }
 
-/** Puts an attention item aside, or brings it back. */
+/** Puts attention items aside, or brings them back. */
 export function useDismissal() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      key,
+      keys,
       dismissed,
     }: {
-      key: string;
+      /** Every reason of a row: they go aside together. */
+      keys: Array<string>;
       dismissed: boolean;
     }) => {
-      await apiClient.post(
-        dismissed ? "/attention/dismissals" : "/attention/dismissals/remove",
-        { key }
+      await Promise.all(
+        keys.map((key) =>
+          apiClient.post(
+            dismissed
+              ? "/attention/dismissals"
+              : "/attention/dismissals/remove",
+            { key }
+          )
+        )
       );
     },
-    onMutate: async ({ key, dismissed }) => {
+    onMutate: async ({ keys, dismissed }) => {
       const queryKey = attentionQueryOptions().queryKey;
       await queryClient.cancelQueries({ queryKey });
       const before = queryClient.getQueryData(queryKey);
@@ -94,7 +104,7 @@ export function useDismissal() {
         queryClient.setQueryData(queryKey, {
           ...before,
           items: before.items.map((item) =>
-            item.key === key ? { ...item, dismissed } : item
+            keys.includes(item.key) ? { ...item, dismissed } : item
           ),
         });
       }

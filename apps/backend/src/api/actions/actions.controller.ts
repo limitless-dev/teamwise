@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Post,
@@ -10,12 +11,18 @@ import {
 
 import {
   jiraAssignInputSchema,
+  jiraBulkInputSchema,
+  jiraBulkOptionsInputSchema,
   jiraCommentInputSchema,
   jiraTransitionInputSchema,
   mergeRequestCommentInputSchema,
   type ActionLogEntry,
   type ActionResult,
   type JiraAssignInput,
+  type JiraBulkInput,
+  type JiraBulkOptions,
+  type JiraBulkOptionsInput,
+  type JiraBulkResult,
   type JiraCommentInput,
   type JiraIssueOptions,
   type JiraTransitionInput,
@@ -84,6 +91,25 @@ export class ActionsController {
     return {
       entry: await this.service.assignIssue(issueKey(key), body.memberId),
     };
+  }
+
+  /** A read, sent as a POST because it names many issues. */
+  @Post("jira/bulk/options")
+  @HttpCode(200)
+  jiraBulkOptions(
+    @Body(new ZodBody(jiraBulkOptionsInputSchema))
+    body: JiraBulkOptionsInput
+  ): Promise<JiraBulkOptions> {
+    return this.service.jiraBulkOptions(body.issueKeys);
+  }
+
+  @Post("jira/bulk")
+  @HttpCode(200)
+  jiraBulk(
+    @Body(new ZodBody(jiraBulkInputSchema))
+    body: JiraBulkInput
+  ): Promise<JiraBulkResult> {
+    return this.service.bulkChangeIssues(body.issueKeys, body.change);
   }
 
   @Get("gitlab/merge-requests/:projectId/:iid")

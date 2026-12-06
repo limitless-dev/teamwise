@@ -1,11 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  ChevronLeftIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import type { JiraSource, Repository, Team } from "@teamwise/contracts";
@@ -34,12 +29,10 @@ import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 import { JiraSourceDialog } from "@/components/projects/jira-source-dialog";
 import { ProjectFormDialog } from "@/components/projects/project-form-dialog";
-import {
-  RepositoryCard,
-  UnverifiedBadge,
-} from "@/components/projects/repository-card";
+import { RepositoryCard } from "@/components/projects/repository-card";
 import { RepositoryDialog } from "@/components/projects/repository-dialog";
 import { TeamDialog } from "@/components/projects/team-dialog";
+import { UnverifiedBadge } from "@/components/projects/unverified-badge";
 
 /** What the user has asked to remove, pending their confirmation. */
 type Removal = {
@@ -107,21 +100,9 @@ function ProjectPage() {
     repositories: useRemoveFromProject("repositories"),
   };
 
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="text-muted-foreground -ms-2.5"
-      render={<Link to="/settings/projects" />}
-    >
-      <ChevronLeftIcon data-icon="inline-start" />
-      Projects
-    </Button>
-  );
-
   if (project.isError) {
     return (
-      <Page title="Project" breadcrumb={back}>
+      <Page title="Project">
         <QueryError
           error={project.error}
           onRetry={() => void project.refetch()}
@@ -169,7 +150,6 @@ function ProjectPage() {
     <Page
       title={data.name}
       description={data.description ?? undefined}
-      breadcrumb={back}
       actions={
         <>
           <Button
@@ -227,7 +207,13 @@ function ProjectPage() {
                       : `ID ${source.externalId}`}
                   </span>
                 </div>
-                {source.verifiedAt ? null : <UnverifiedBadge system="Jira" />}
+                {source.verifiedAt ? null : (
+                  <UnverifiedBadge
+                    kind="jira-sources"
+                    id={source.id}
+                    name={source.name}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"

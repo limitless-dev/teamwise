@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 
@@ -13,59 +13,105 @@ import {
   EmptyMedia,
   EmptyTitle,
   SearchBox,
-  SelectInput,
   Skeleton,
-  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
 } from "@teamwise/ui";
 
 import { plural } from "@/lib/format";
+import { useIdentity } from "@/hooks/api/use-app-info";
 import {
   mergeRequestsQueryOptions,
   useMergeRequests,
 } from "@/hooks/api/use-dashboards";
+import { useKnowledge } from "@/hooks/api/use-insights";
 import { useProjects } from "@/hooks/api/use-projects";
-import { FreshnessBar } from "@/components/dashboard/freshness-bar";
+import { useFilters, type Facet } from "@/hooks/use-table";
+import {
+  FilterResults,
+  TableFiltration,
+} from "@/components/dashboard/table-filters";
+import { ReviewSuggestions } from "@/components/insights/review-suggestions";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 import { MergeRequestTable } from "@/components/merge-requests/merge-request-table";
+import {
+  byStatus,
+  STATUS_LABELS,
+  STATUS_META,
+  statusOf,
+} from "@/components/merge-requests/status";
+import { StatusSummary } from "@/components/merge-requests/status-summary";
 
 type Tab = "open" | "merged";
 
-const ALL_PROJECTS = "";
+/** What the Merge Requests can be filtered by, in the order the panel lists. */
+const FACETS = {
+  status: {
+    label: "Status",
+    // A merged Merge Request waits on nothing.
+    of: (mergeRequest) =>
+      mergeRequest.state === "opened"
+        ? STATUS_META[statusOf(mergeRequest).status].label
+        : null,
+    order: STATUS_LABELS,
+  },
+  project: { label: "Project", of: (mergeRequest) => mergeRequest.projectName },
+  author: {
+    label: "Author",
+    of: (mergeRequest) => mergeRequest.author?.name,
+    none: "Unknown",
+  },
+  reviewer: {
+    label: "Reviewer",
+    of: (mergeRequest) => mergeRequest.reviewers.map(({ name }) => name),
+    none: "No reviewer",
+  },
+  target: {
+    label: "Target branch",
+    of: (mergeRequest) => mergeRequest.targetBranch,
+  },
+  marked: {
+    label: "Marked as",
+    of: (mergeRequest) => [
+      ...(mergeRequest.stale ? ["Stale"] : []),
+      ...(mergeRequest.isPromotion ? ["Promotion"] : []),
+    ],
+    order: ["Stale", "Promotion"],
+  },
+} satisfies Record<string, Facet<MergeRequest>>;
+
+const NONE: Array<MergeRequest> = [];
 
 function MergeRequestsPage() {
   const mergeRequests = useMergeRequests();
   const projects = useProjects();
+  const identity = useIdentity();
+  // Which open ones would teach a second person a single-owner Area.
+  const knowledge = useKnowledge();
   const [tab, setTab] = useState<Tab>("open");
-  const [project, setProject] = useState(ALL_PROJECTS);
-  const [staleOnly, setStaleOnly] = useState(false);
   const [query, setQuery] = useState("");
 
   const view = mergeRequests.data;
-  const projectNames = [
-    ...new Set(
-      [...(view?.open ?? []), ...(view?.merged ?? [])].map(
-        (mergeRequest) => mergeRequest.projectName
-      )
-    ),
-  ].sort((a, b) => a.localeCompare(b));
-  // A Project whose Merge Requests have all gone is no longer a filter.
-  const chosen = projectNames.includes(project) ? project : ALL_PROJECTS;
-  const inProject = (mergeRequest: MergeRequest) =>
-    chosen === ALL_PROJECTS || mergeRequest.projectName === chosen;
-
-  const open = (view?.open ?? []).filter(inProject);
-  const merged = (view?.merged ?? []).filter(inProject);
-  const stale = open.filter((mergeRequest) => mergeRequest.stale);
-  const inTab = tab === "merged" ? merged : staleOnly ? stale : open;
+  const me =
+    identity.data?.gitlab.status === "ok"
+      ? identity.data.gitlab.username
+      : null;
+  // The held up first, so the top of the list is where to look.
+  const open = useMemo(
+    () => [...(view?.open ?? NONE)].sort(byStatus(me)),
+    [view?.open, me]
+  );
+  const merged = view?.merged ?? NONE;
+  const inTab = tab === "merged" ? merged : open;
+  const filters = useFilters(inTab, FACETS);
+  const filtered = filters.filtered;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown =
     words.length === 0
-      ? inTab
-      : inTab.filter((mergeRequest) => {
+      ? filtered
+      : filtered.filter((mergeRequest) => {
           const text = [
             mergeRequest.title,
             mergeRequest.reference,
@@ -78,14 +124,15 @@ function MergeRequestsPage() {
             .toLowerCase();
           return words.every((word) => text.includes(word));
         });
-  const staleAfter = view ? plural(view.staleAfterDays, "day") : "";
   const nothingSetUp = projects.data?.length === 0;
 
   return (
     <Page
-      className="max-w-6xl"
+      // Wider than the other dashboards: this table has seven columns.
+      className="max-w-7xl"
       title="Merge Requests"
-      description="Open and recently merged Merge Requests in the Repositories of your Projects."
+      description="What each open Merge Request in your Projects is waiting on, and what was merged recently."
+      freshness={view?.freshness}
     >
       {mergeRequests.isError ? (
         <QueryError
@@ -93,8 +140,6 @@ function MergeRequestsPage() {
           onRetry={() => void mergeRequests.refetch()}
         />
       ) : null}
-
-      {view ? <FreshnessBar freshness={view.freshness} /> : null}
 
       {mergeRequests.isPending ? (
         <div className="flex flex-col gap-4">
@@ -158,58 +203,52 @@ function MergeRequestsPage() {
                   setQuery("");
                 }}
               />
-              {tab === "open" ? (
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch
-                    size="sm"
-                    checked={staleOnly}
-                    onCheckedChange={setStaleOnly}
-                  />
-                  <span>
-                    Stale only{" "}
-                    <span className="text-muted-foreground">
-                      (no activity for over {staleAfter})
-                    </span>
-                  </span>
-                </label>
-              ) : null}
-              {projectNames.length > 1 ? (
-                <SelectInput
-                  size="sm"
-                  aria-label="Show one Project"
-                  value={chosen}
-                  onValueChange={setProject}
-                  options={[
-                    { value: ALL_PROJECTS, label: "All Projects" },
-                    ...projectNames.map((name) => ({
-                      value: name,
-                      label: name,
-                    })),
-                  ]}
-                />
-              ) : null}
+              <TableFiltration filters={filters} size="sm" />
             </div>
           </div>
 
+          <FilterResults
+            filters={filters}
+            shown={filtered.length}
+            total={inTab.length}
+            noun="Merge Requests"
+          />
+
           {shown.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              {words.length > 0 && inTab.length > 0
-                ? `No Merge Request here matches "${query.trim()}".`
-                : tab === "merged"
+              {inTab.length === 0
+                ? tab === "merged"
                   ? "No Merge Request was merged in the last few weeks."
-                  : staleOnly && open.length > 0
-                    ? `None of the ${plural(open.length, "open Merge Request")} has gone without activity for over ${staleAfter}.`
-                    : "No Merge Requests are open."}
+                  : "No Merge Requests are open."
+                : filtered.length === 0
+                  ? `None of the ${plural(inTab.length, "Merge Request")} here has all of these filters.`
+                  : `No Merge Request here matches "${query.trim()}".`}
             </p>
           ) : (
-            <Card className="py-0">
-              <MergeRequestTable
-                mergeRequests={shown}
-                issues={view.issues}
-                staleAfterDays={view.staleAfterDays}
-                state={tab === "merged" ? "merged" : "opened"}
-              />
-            </Card>
+            <>
+              {tab === "open" ? (
+                <ReviewSuggestions
+                  suggestions={knowledge.data?.suggestions ?? []}
+                />
+              ) : null}
+              <Card className="gap-0 py-0">
+                {tab === "open" ? (
+                  <StatusSummary
+                    mergeRequests={shown}
+                    staleAfterDays={view.staleAfterDays}
+                    className="border-b px-(--card-spacing) py-4"
+                  />
+                ) : null}
+                <MergeRequestTable
+                  mergeRequests={shown}
+                  filters={filters}
+                  issues={view.issues}
+                  staleAfterDays={view.staleAfterDays}
+                  state={tab === "merged" ? "merged" : "opened"}
+                  me={me}
+                />
+              </Card>
+            </>
           )}
         </>
       )}

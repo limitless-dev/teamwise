@@ -8,6 +8,9 @@ import {
 import type {
   ActionLogEntry,
   ActionResult,
+  JiraBulkInput,
+  JiraBulkOptions,
+  JiraBulkResult,
   JiraIssueOptions,
   MergeRequestOptions,
 } from "@teamwise/contracts";
@@ -16,7 +19,7 @@ import { apiClient } from "@/lib/api/client";
 
 import { DASHBOARDS_KEY } from "./use-dashboards";
 
-const ACTIONS_KEY = ["actions"] as const;
+export const ACTIONS_KEY = ["actions"] as const;
 
 type MergeRequestRef = { gitlabProjectId: number; iid: number };
 
@@ -33,6 +36,25 @@ export const useIssueOptions = (key: string) =>
       queryFn: async () =>
         (await apiClient.get<JiraIssueOptions>(issuePath(key))).data,
       staleTime: 0,
+    })
+  );
+
+/**
+ * Several issues as Jira has them now, with the status changes open to each.
+ * Asked for only when a bulk change needs it: it is one request per issue.
+ */
+export const useBulkIssueOptions = (keys: Array<string>, enabled: boolean) =>
+  useQuery(
+    queryOptions({
+      queryKey: [...ACTIONS_KEY, "issues", keys],
+      queryFn: async () =>
+        (
+          await apiClient.post<JiraBulkOptions>("/actions/jira/bulk/options", {
+            issueKeys: keys,
+          })
+        ).data.issues,
+      staleTime: 0,
+      enabled: enabled && keys.length > 0,
     })
   );
 
@@ -68,6 +90,28 @@ function useAction<Input>(path: (input: Input) => string) {
       setTimeout(() => {
         void queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
       }, 1200);
+    },
+  });
+}
+
+/**
+ * One change to several issues. It answers with what came of each, and a
+ * refusal of one of them is in that answer, not an error.
+ */
+export function useBulkIssues() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: JiraBulkInput) =>
+      (await apiClient.post<JiraBulkResult>("/actions/jira/bulk", input)).data
+        .results,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ACTIONS_KEY });
+      // A long list takes the backend longer to collect again.
+      for (const wait of [1500, 5000]) {
+        setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
+        }, wait);
+      }
     },
   });
 }

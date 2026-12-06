@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SendIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 
-import type { AskMessage } from "@teamwise/contracts";
+import type { AiReference, AskMessage } from "@teamwise/contracts";
 import {
   Button,
-  cn,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -18,12 +17,14 @@ import {
 
 import { errorMessage } from "@/lib/api/client";
 import { aiStatusQueryOptions, useAiStatus, useAsk } from "@/hooks/api/use-ai";
+import { AiText } from "@/components/ai/ai-text";
 import { Page } from "@/components/layout/page";
 
 type Turn = AskMessage & {
-  /** Only on answers: which model wrote it and what it looked up. */
+  /** Only on answers: which model wrote it, what it looked up and names. */
   model?: string;
   consulted?: Array<string>;
+  references?: Array<AiReference>;
 };
 
 const SUGGESTIONS = [
@@ -61,6 +62,7 @@ function AskPage() {
               content: answer.content,
               model: answer.model,
               consulted: answer.consulted,
+              references: answer.references,
             },
           ]);
         },
@@ -100,7 +102,6 @@ function AskPage() {
         turns.length > 0 ? (
           <Button
             variant="outline"
-            size="sm"
             disabled={ask.isPending}
             onClick={() => {
               setTurns([]);
@@ -134,42 +135,41 @@ function AskPage() {
           </div>
         </div>
       ) : (
-        <ol className="space-y-4" aria-live="polite">
-          {turns.map((turn, index) => (
+        // The answer is what the lead came for, so it is set as open text
+        // across the page and the question that led to it is the quiet part.
+        <ol className="flex flex-col gap-5" aria-live="polite">
+          {turns.map((turn, index) =>
             // Turns are only ever appended, so the position is a stable key.
-            <li
-              key={index}
-              className={cn(
-                "flex",
-                turn.role === "user" ? "justify-end" : "justify-start"
-              )}
-            >
-              <div
-                className={cn(
-                  "max-w-[85%] space-y-1.5 rounded-md px-3.5 py-2.5 text-sm",
-                  turn.role === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted"
-                )}
+            turn.role === "user" ? (
+              <li
+                key={index}
+                className="flex justify-end not-first:border-t not-first:pt-6"
               >
-                <div className="leading-relaxed break-words whitespace-pre-wrap">
+                <p className="bg-muted max-w-[85%] rounded-lg px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                  <span className="sr-only">You asked: </span>
                   {turn.content}
-                </div>
-                {turn.role === "assistant" ? (
-                  <p className="text-muted-foreground text-xs">
-                    {turn.model}
-                    {turn.consulted && turn.consulted.length > 0
-                      ? ` · looked at: ${turn.consulted.join(", ")}`
-                      : " · answered from the overview"}
-                  </p>
-                ) : null}
-              </div>
-            </li>
-          ))}
+                </p>
+              </li>
+            ) : (
+              <li key={index} className="max-w-prose space-y-3 pb-1">
+                <AiText
+                  content={turn.content}
+                  references={turn.references ?? []}
+                />
+                <p className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+                  <SparklesIcon aria-hidden className="size-3" />
+                  {turn.model},{" "}
+                  {turn.consulted && turn.consulted.length > 0
+                    ? `after looking at ${turn.consulted.join(", ")}.`
+                    : "from the overview alone."}
+                </p>
+              </li>
+            )
+          )}
           {ask.isPending ? (
             <li className="text-muted-foreground flex items-center gap-2 text-sm">
               <Spinner className="size-3.5" />
-              Reading and thinking…
+              Reading what teamwise has collected…
             </li>
           ) : null}
         </ol>

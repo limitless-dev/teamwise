@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 
-import type { ActionTarget, AttentionItem } from "@teamwise/contracts";
+import type { ActionTarget } from "@teamwise/contracts";
 
 import { IdentityService } from "../api/app-info/identity.service";
 import { GitlabClient } from "../integrations/gitlab/gitlab.client";
@@ -18,7 +18,10 @@ import {
   toIso,
 } from "./helpers";
 import { JiraLinks } from "./jira-links";
-import type { AttentionSnapshot } from "./snapshots";
+import type {
+  CollectedAttentionItem as AttentionItem,
+  AttentionSnapshot,
+} from "./snapshots";
 import type { Workspace } from "./workspace";
 
 /** How a GitLab to-do reads when it is not a mention or a review request. */
@@ -132,7 +135,11 @@ export class AttentionCollector implements Collector<AttentionSnapshot> {
         reference,
         url: mr.web_url,
         projectName: projectForReference(reference),
-        actor: mr.author?.name ?? mr.author?.username ?? null,
+        // On the lead's own Merge Request the author is the lead.
+        actor:
+          kind === "my_merge_request"
+            ? null
+            : (mr.author?.name ?? mr.author?.username ?? null),
         occurredAt: toIso(mr.updated_at),
         dismissed: false,
         target: {
@@ -141,6 +148,7 @@ export class AttentionCollector implements Collector<AttentionSnapshot> {
           iid: mr.iid,
           reference,
         },
+        facts: { draft: mr.draft === true },
       };
     };
 
@@ -164,7 +172,7 @@ export class AttentionCollector implements Collector<AttentionSnapshot> {
             fromMergeRequest(
               mr,
               "my_merge_request",
-              `Your Merge Request has conflicts with ${mr.target_branch}.`
+              `Yours, and it has conflicts with ${mr.target_branch}`
             )
           );
         }
@@ -231,6 +239,7 @@ export class AttentionCollector implements Collector<AttentionSnapshot> {
       occurredAt: toIso(todo.created_at),
       dismissed: false,
       target,
+      facts: { todoAction: todo.action_name },
     };
   }
 
@@ -301,6 +310,10 @@ export class AttentionCollector implements Collector<AttentionSnapshot> {
           occurredAt: toIso(fields.updated),
           dismissed: false,
           target: { type: "jira_issue", issueKey: issue.key },
+          facts: {
+            jiraPriority: fields.priority?.name,
+            dueDate: fields.duedate ?? undefined,
+          },
         });
       }
     }

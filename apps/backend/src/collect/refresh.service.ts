@@ -17,17 +17,19 @@ import {
 import { SettingsService } from "../api/settings/settings.service";
 import type { AppConfig } from "../config/config";
 import { APP_CONFIG } from "../config/config.module";
+import { RepositoryClones } from "../integrations/git/repository-clones";
 import { PrismaService } from "../shared/prisma/prisma.service";
 import { pingRedis } from "../shared/redis.probe";
 import { AttentionCollector } from "./attention.collector";
+import { CodeCollector } from "./code.collector";
 import type { Collector } from "./collector";
-import { CoverageCollector } from "./coverage.collector";
 import { GapsCollector } from "./gaps.collector";
 import { MergeRequestsCollector } from "./merge-requests.collector";
 import { PipelinesCollector } from "./pipelines.collector";
 import { ReleasesCollector } from "./releases.collector";
 import { SnapshotStore } from "./snapshot.store";
 import { SprintsCollector } from "./sprints.collector";
+import { TestsCollector } from "./tests.collector";
 import { VulnerabilitiesCollector } from "./vulnerabilities.collector";
 import { loadWorkspace } from "./workspace";
 
@@ -63,8 +65,10 @@ export class RefreshService
     sprints: SprintsCollector,
     gaps: GapsCollector,
     releases: ReleasesCollector,
-    coverage: CoverageCollector,
-    vulnerabilities: VulnerabilitiesCollector
+    coverage: TestsCollector,
+    vulnerabilities: VulnerabilitiesCollector,
+    code: CodeCollector,
+    private readonly clones: RepositoryClones
   ) {
     this.collectors = {
       attention,
@@ -75,12 +79,15 @@ export class RefreshService
       releases,
       coverage,
       vulnerabilities,
+      code,
     };
   }
 
   async onApplicationBootstrap() {
     const { mode } = this.config.integrations;
     try {
+      // Whatever was cloned under the other mode goes with it.
+      await this.clones.removeOtherMode();
       if (await this.snapshots.forgetOtherMode(mode)) {
         this.logger.log(
           `Integration mode is now ${mode}: data collected under the other mode was cleared.`

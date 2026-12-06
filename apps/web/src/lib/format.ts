@@ -20,6 +20,23 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   return relative.format(Math.round(seconds / 60), "minute");
 }
 
+/**
+ * How long something lasted or has lasted, in whole units: "9 days",
+ * "5 hours", "under an hour". Until now, unless an end is given.
+ */
+export function formatAge(
+  fromIso: string,
+  to: Date | string = new Date()
+): string {
+  const end = typeof to === "string" ? new Date(to) : to;
+  const hours = Math.floor(
+    (end.getTime() - new Date(fromIso).getTime()) / 3_600_000
+  );
+  if (hours < 1) return "under an hour";
+  if (hours < 24) return plural(hours, "hour");
+  return plural(Math.floor(hours / 24), "day");
+}
+
 const dateTime = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeStyle: "short",

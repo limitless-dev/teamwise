@@ -16,6 +16,12 @@ import { KnownIssueKeys } from "./known-issue-keys";
 import type { ReleasesSnapshot } from "./snapshots";
 import { allRepositories, gitlabRef, type Workspace } from "./workspace";
 
+/**
+ * How many of the newest Releases are read: one page, the most GitLab hands
+ * over at once. A Repository with exactly this many may have older ones.
+ */
+const RELEASES_READ = 100;
+
 /** How many of the newest Releases have their contents worked out. */
 const DETAILED_RELEASES = 5;
 
@@ -52,6 +58,7 @@ export class ReleasesCollector implements Collector<ReleasesSnapshot> {
           gitlabPath: repository.gitlabPath,
           productionBranch,
           releases: [],
+          olderNotRead: false,
           unreleased: null,
           problem: null,
         };
@@ -60,7 +67,7 @@ export class ReleasesCollector implements Collector<ReleasesSnapshot> {
         const tags = await log.attempt(
           "gitlab",
           `Tags of ${repository.gitlabPath}`,
-          () => this.gitlab.listTags(ref, { perPage: 50 })
+          () => this.gitlab.listTags(ref, { perPage: RELEASES_READ })
         );
         if (!tags.ok) {
           entry.problem = tags.message;
@@ -80,6 +87,7 @@ export class ReleasesCollector implements Collector<ReleasesSnapshot> {
           }))
           .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
         entry.releases = releases;
+        entry.olderNotRead = releases.length >= RELEASES_READ;
 
         // What each recent Release contained: everything since the one before.
         for (

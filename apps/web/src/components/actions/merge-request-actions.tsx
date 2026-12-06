@@ -1,17 +1,15 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   CheckIcon,
   ExternalLinkIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
-  RefreshCwIcon,
   SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import type { ActionTarget, AiNote } from "@teamwise/contracts";
+import type { ActionTarget } from "@teamwise/contracts";
 import {
   Alert,
   AlertDescription,
@@ -33,18 +31,18 @@ import {
   Textarea,
 } from "@teamwise/ui";
 
-import { apiClient, errorMessage } from "@/lib/api/client";
+import { errorMessage } from "@/lib/api/client";
 import {
   useApproveMergeRequest,
   useCommentOnMergeRequest,
   useMergeRequestOptions,
 } from "@/hooks/api/use-actions";
-import { useAiStatus, useSummariseMergeRequest } from "@/hooks/api/use-ai";
+import { useAiStatus } from "@/hooks/api/use-ai";
 import { useIdentity } from "@/hooks/api/use-app-info";
-import { AiNoteText } from "@/components/ai/ai-note";
 import { PipelineStatus } from "@/components/dashboard/markers";
 import { FormError, FormField } from "@/components/form-field";
 import { QueryError } from "@/components/layout/query-error";
+import { MergeRequestPanel } from "@/components/merge-requests/merge-request-panel";
 
 import { AiDraftHelper, SendPreview } from "./parts";
 
@@ -231,78 +229,23 @@ function ApproveOrComment({
   );
 }
 
-function Summary({ target }: { target: MergeRequestTarget }) {
-  const { gitlabProjectId, iid } = target;
-  // Asking twice for the same revision returns the kept summary, so this
-  // reads like a query even though the first call makes the model write.
-  const summary = useQuery({
-    queryKey: ["ai", "merge-request-summary", gitlabProjectId, iid],
-    queryFn: async () =>
-      (
-        await apiClient.post<{ note: AiNote }>("/ai/merge-request-summary", {
-          gitlabProjectId,
-          iid,
-        })
-      ).data.note,
-    staleTime: 60_000,
-    retry: false,
-  });
-  const rewrite = useSummariseMergeRequest();
-  const note = rewrite.data ?? summary.data;
-  const error = rewrite.error ?? summary.error;
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Summary of {target.reference}</DialogTitle>
-        <DialogDescription>
-          Written by a model from the Merge Request&apos;s description and
-          changes. Read the changes before relying on it.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        {error ? (
-          <QueryError
-            error={error}
-            title="The summary could not be written"
-            onRetry={() => void summary.refetch()}
-          />
-        ) : !note || rewrite.isPending ? (
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
-        ) : (
-          <AiNoteText note={note} />
-        )}
-      </DialogBody>
-      <DialogFooter showCloseButton>
-        <Button
-          variant="outline"
-          disabled={!note || rewrite.isPending}
-          onClick={() => {
-            rewrite.mutate({ gitlabProjectId, iid, regenerate: true });
-          }}
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          Write it again
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-/** The actions a lead can take on a Merge Request without leaving teamwise. */
+/**
+ * The actions a lead can take on a Merge Request without leaving teamwise.
+ * A list that shows the Merge Request's panel itself passes `onSummary`;
+ * elsewhere the menu opens the panel on its own.
+ */
 export function MergeRequestActionsMenu({
   target,
   url,
+  onSummary,
 }: {
   target: MergeRequestTarget;
   url: string | null;
+  onSummary?: () => void;
 }) {
   const ai = useAiStatus();
   const [action, setAction] = useState<MergeRequestAction | null>(null);
+  const writing = action === "approve" || action === "comment" ? action : null;
 
   return (
     <>
@@ -338,11 +281,12 @@ export function MergeRequestActionsMenu({
           {ai.data?.configured ? (
             <DropdownMenuItem
               onClick={() => {
-                setAction("summary");
+                if (onSummary) onSummary();
+                else setAction("summary");
               }}
             >
               <SparklesIcon />
-              Summarise with AI
+              AI summary
             </DropdownMenuItem>
           ) : null}
           {url ? (
@@ -359,19 +303,17 @@ export function MergeRequestActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog
-        open={action !== null}
+        open={writing !== null}
         onOpenChange={(next) => {
           if (!next) setAction(null);
         }}
       >
         <DialogContent>
-          {action === null ? null : action === "summary" ? (
-            <Summary target={target} />
-          ) : (
+          {writing === null ? null : (
             <ApproveOrComment
-              key={action}
+              key={writing}
               target={target}
-              action={action}
+              action={writing}
               onDone={() => {
                 setAction(null);
               }}
@@ -379,6 +321,18 @@ export function MergeRequestActionsMenu({
           )}
         </DialogContent>
       </Dialog>
+      {onSummary ? null : (
+        <MergeRequestPanel
+          request={
+            action === "summary"
+              ? { target: { ...target, url }, tab: "summary", summarise: true }
+              : null
+          }
+          onClose={() => {
+            setAction(null);
+          }}
+        />
+      )}
     </>
   );
 }

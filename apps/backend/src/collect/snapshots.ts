@@ -11,15 +11,40 @@ import {
   mergeRequestSchema,
   pipelineStateSchema,
   repositoryReleasesSchema,
+  repositoryTestsSchema,
   repositoryVulnerabilitiesSchema,
 } from "@teamwise/contracts";
 
 // What each collector stores. Views are assembled from these plus the
 // current settings, so a threshold change shows without a new collection.
 
+/**
+ * What the priority of a personal item is decided from when the view is
+ * built. Each is absent where the kind has no such thing.
+ */
+export const attentionFactsSchema = z.object({
+  /** A Merge Request still marked as a draft. */
+  draft: z.boolean().optional(),
+  /** Jira's own priority name, e.g. "Highest". */
+  jiraPriority: z.string().optional(),
+  /** A plain day, YYYY-MM-DD. */
+  dueDate: z.string().optional(),
+  /** GitLab's action name of a to-do, e.g. "approval_required". */
+  todoAction: z.string().optional(),
+});
+export type AttentionFacts = z.infer<typeof attentionFactsSchema>;
+
+/** A personal item as collected: not yet ranked or matched to a subject. */
+export const collectedAttentionItemSchema = attentionItemSchema
+  .omit({ priority: true, subject: true })
+  .extend({ facts: attentionFactsSchema.optional() });
+export type CollectedAttentionItem = z.infer<
+  typeof collectedAttentionItemSchema
+>;
+
 export const attentionSnapshotSchema = z.object({
   /** Personal items only; team items are derived when the view is built. */
-  items: z.array(attentionItemSchema),
+  items: z.array(collectedAttentionItemSchema),
 });
 export type AttentionSnapshot = z.infer<typeof attentionSnapshotSchema>;
 
@@ -37,6 +62,8 @@ export const mergeRequestsSnapshotSchema = z.object({
 export type MergeRequestsSnapshot = z.infer<typeof mergeRequestsSnapshotSchema>;
 
 export const sprintsSnapshotSchema = z.object({
+  /** The name of Jira's QA field, when it has one teamwise found. */
+  qaField: z.string().nullable().default(null),
   projects: z.array(
     z.object({
       projectId: z.string(),
@@ -75,10 +102,14 @@ export const releasesSnapshotSchema = z.object({
 });
 export type ReleasesSnapshot = z.infer<typeof releasesSnapshotSchema>;
 
-export const coverageSnapshotSchema = z.object({
-  repositories: z.record(z.string(), coverageSchema),
+export const testsSnapshotSchema = z.object({
+  /** Keyed by Repository ID. */
+  repositories: z.record(
+    z.string(),
+    z.object({ coverage: coverageSchema, tests: repositoryTestsSchema })
+  ),
 });
-export type CoverageSnapshot = z.infer<typeof coverageSnapshotSchema>;
+export type TestsSnapshot = z.infer<typeof testsSnapshotSchema>;
 
 export const vulnerabilitiesSnapshotSchema = z.object({
   repositories: z.record(z.string(), repositoryVulnerabilitiesSchema),
@@ -86,3 +117,110 @@ export const vulnerabilitiesSnapshotSchema = z.object({
 export type VulnerabilitiesSnapshot = z.infer<
   typeof vulnerabilitiesSnapshotSchema
 >;
+
+/** One file as its history and its present state describe it. */
+export const codeFileSchema = z.object({
+  path: z.string(),
+  lines: z.number().int(),
+  /** Changes in the time read. */
+  changes: z.number().int(),
+  churn: z.number().int(),
+  /** Bugs whose Fix touched the file, with how many changes named each. */
+  fixes: z.array(z.object({ key: z.string(), changes: z.number().int() })),
+  /** E-mail addresses of who changed it in the time read, busiest first. */
+  authors: z.array(z.string()),
+  lastChangedAt: z.string().nullable(),
+  markers: z.number().int(),
+  samples: z.array(z.object({ line: z.number().int(), text: z.string() })),
+});
+export type CodeFile = z.infer<typeof codeFileSchema>;
+
+/** A Merge Request as far as Knowledge goes: who looked at which folders. */
+export const reviewedChangeSchema = z.object({
+  iid: z.number().int(),
+  reference: z.string(),
+  title: z.string(),
+  url: z.string(),
+  /** GitLab usernames. */
+  author: z.string().nullable(),
+  reviewers: z.array(z.string()),
+  /** When it was merged. Null: still open. */
+  mergedAt: z.string().nullable(),
+  /** Its author has not marked it ready for review. */
+  draft: z.boolean().default(false),
+  /** Folder to how many lines it changes there. */
+  folders: z.array(z.tuple([z.string(), z.number().int()])),
+});
+export type ReviewedChange = z.infer<typeof reviewedChangeSchema>;
+
+/** What Knowledge of a Repository is worked out from. */
+export const codeKnowledgeSchema = z.object({
+  /** Files whose lines were attributed so far, of those there are. */
+  read: z.number().int(),
+  total: z.number().int(),
+  /** E-mail addresses; the folders name them by position. */
+  authors: z.array(z.string()),
+  folders: z.array(
+    z.object({
+      path: z.string(),
+      /** Author to the lines of theirs that still stand. */
+      lines: z.array(z.tuple([z.number().int(), z.number().int()])),
+      /** Author to when they last changed anything here. */
+      touched: z.array(z.tuple([z.number().int(), z.string()])),
+    })
+  ),
+  /** Merged in the time read, promotions left out. */
+  merged: z.array(reviewedChangeSchema),
+  open: z.array(reviewedChangeSchema),
+});
+export type CodeKnowledge = z.infer<typeof codeKnowledgeSchema>;
+
+export const codeRepositorySchema = z.object({
+  branch: z.string(),
+  commits: z.number().int(),
+  lastCommitAt: z.string().nullable(),
+  /**
+   * Every folder that holds files, with what it holds itself. Areas are
+   * laid over these when a screen is built, so renaming one needs no fetch.
+   */
+  folders: z.array(
+    z.object({
+      path: z.string(),
+      files: z.number().int(),
+      lines: z.number().int(),
+    })
+  ),
+  /** Files that changed in the time read or hold a note; the rest are only counted. */
+  files: z.array(codeFileSchema),
+  authors: z.array(
+    z.object({
+      email: z.string(),
+      name: z.string(),
+      commits: z.number().int(),
+      firstAt: z.string(),
+      lastAt: z.string(),
+    })
+  ),
+  /** Null: read before teamwise worked Knowledge out. */
+  knowledge: codeKnowledgeSchema.nullable().default(null),
+  /** The latest changes, newest first, for telling what an Area has been through. */
+  recent: z
+    .array(
+      z.object({
+        at: z.string(),
+        subject: z.string(),
+        folders: z.array(z.string()),
+      })
+    )
+    .default([]),
+});
+export type CodeRepository = z.infer<typeof codeRepositorySchema>;
+
+export const codeSnapshotSchema = z.object({
+  /** How far back the changes were read. */
+  windowDays: z.number().int(),
+  /** Keyed by Repository ID. A Repository that could not be cloned is absent. */
+  repositories: z.record(z.string(), codeRepositorySchema),
+  issues: issueDirectorySchema,
+});
+export type CodeSnapshot = z.infer<typeof codeSnapshotSchema>;

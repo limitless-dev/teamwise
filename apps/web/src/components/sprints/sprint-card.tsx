@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { BanIcon, TimerOffIcon, UserRoundXIcon } from "lucide-react";
 
-import type { Sprint, SprintIssue, Tally } from "@teamwise/contracts";
+import type {
+  Sprint,
+  SprintIssue,
+  Tally,
+  UpcomingSprint,
+} from "@teamwise/contracts";
 import {
   Card,
   CardContent,
@@ -20,6 +25,8 @@ import {
   sprintDates,
   sprintTimeLeft,
   tallyTotal,
+  withoutSubtasks,
+  type MoveTarget,
 } from "./sprint-helpers";
 import { TallyBar, TallyLegend } from "./tally-bar";
 
@@ -72,8 +79,28 @@ function Trouble({ issues }: { issues: Array<SprintIssue> }) {
   );
 }
 
+/** "5 issues, 13 points": what a plan holds, Sub-tasks not counted. */
+function planSize(issues: Array<SprintIssue>): string {
+  const planned = withoutSubtasks(issues);
+  const points = planned.reduce((sum, issue) => sum + (issue.points ?? 0), 0);
+  const unestimated = planned.filter((issue) => issue.points === null).length;
+  return [
+    plural(planned.length, "issue"),
+    ...(points > 0 ? [`${formatPoints(points)} points`] : []),
+    ...(points > 0 && unestimated > 0
+      ? [`${unestimated} without an estimate`]
+      : []),
+  ].join(", ");
+}
+
 /** One active sprint: how far along it is, what is in trouble, its issues. */
-export function SprintCard({ sprint }: { sprint: Sprint }) {
+export function SprintCard({
+  sprint,
+  moveTargets,
+}: {
+  sprint: Sprint;
+  moveTargets: Array<MoveTarget>;
+}) {
   const dates = sprintDates(sprint.startDate, sprint.endDate);
   const left = sprintTimeLeft(sprint.endDate);
   const points = sprint.pointTally;
@@ -130,6 +157,92 @@ export function SprintCard({ sprint }: { sprint: Sprint }) {
           <IssueTable
             issues={sprint.issues}
             label={`Issues in ${sprint.name}`}
+            moveTargets={moveTargets}
+          />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** A sprint that has not started: what is planned into it so far. */
+export function UpcomingSprintCard({
+  sprint,
+  moveTargets,
+}: {
+  sprint: UpcomingSprint;
+  moveTargets: Array<MoveTarget>;
+}) {
+  const dates = sprintDates(sprint.startDate, sprint.endDate);
+  return (
+    <Card className="gap-4 pb-0">
+      <CardHeader>
+        <CardTitle>
+          <h4>
+            <span className="text-muted-foreground font-normal">Up next:</span>{" "}
+            {sprint.name}
+          </h4>
+        </CardTitle>
+        <CardDescription>
+          {dates ?? "No dates set"} · {planSize(sprint.issues)} planned
+        </CardDescription>
+      </CardHeader>
+      {sprint.issues.length === 0 ? (
+        <p className="text-muted-foreground border-t px-(--card-spacing) py-4 text-sm">
+          Nothing is planned into this sprint yet.
+        </p>
+      ) : (
+        <div className="border-t">
+          <IssueTable
+            issues={sprint.issues}
+            label={`Issues planned for ${sprint.name}`}
+            order="given"
+            moveTargets={moveTargets}
+          />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** A scrum board's Backlog: open issues in no sprint, in the board's order. */
+export function BacklogCard({
+  boardName,
+  issues,
+  total,
+  moveTargets,
+}: {
+  boardName: string;
+  issues: Array<SprintIssue>;
+  /** How many Jira says there are, which can be more than were read. */
+  total: number;
+  moveTargets: Array<MoveTarget>;
+}) {
+  const read = withoutSubtasks(issues).length;
+  return (
+    <Card className="gap-4 pb-0">
+      <CardHeader>
+        <CardTitle>
+          <h4>Backlog</h4>
+        </CardTitle>
+        <CardDescription>
+          {issues.length === 0
+            ? `Open issues of ${boardName} that are in no sprint.`
+            : `${planSize(issues)} on ${boardName}, in no sprint, in the board's own order.`}
+          {total > read ? ` The first ${read} of ${total} are shown.` : null}
+        </CardDescription>
+      </CardHeader>
+      {issues.length === 0 ? (
+        <p className="text-muted-foreground border-t px-(--card-spacing) py-4 text-sm">
+          The Backlog is empty.
+        </p>
+      ) : (
+        <div className="border-t">
+          <IssueTable
+            issues={issues}
+            label={`Backlog of ${boardName}`}
+            order="given"
+            moveTargets={moveTargets}
           />
         </div>
       )}

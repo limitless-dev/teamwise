@@ -15,11 +15,16 @@ import {
   FieldGroup,
   Input,
   Label,
+  SearchBox,
 } from "@teamwise/ui";
 
 import { ApiRequestError, errorMessage } from "@/lib/api/client";
 import { useSaveTeam } from "@/hooks/api/use-projects";
 import { FormError, FormField } from "@/components/form-field";
+import { MemberAvatar } from "@/components/members/member-avatar";
+
+/** With more Members than this, the list gets a search box. */
+const SEARCH_FROM = 8;
 
 /** Mounted only while the dialog is open, so it always starts from `team`. */
 function TeamForm({
@@ -39,6 +44,16 @@ function TeamForm({
     () => new Set(team?.memberIds ?? [])
   );
   const [problem, setProblem] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const listed = members.filter((member) =>
+    words.every((word) =>
+      [member.displayName, member.jiraUsername, member.gitlabUsername]
+        .join(" ")
+        .toLowerCase()
+        .includes(word)
+    )
+  );
 
   const toggle = (memberId: string, checked: boolean) => {
     setMemberIds((current) => {
@@ -108,7 +123,31 @@ function TeamForm({
           <div className="flex flex-col gap-2">
             <span id="team-members-label" className="text-sm font-medium">
               Members
+              {memberIds.size > 0 ? (
+                <span className="text-muted-foreground font-normal">
+                  {" "}
+                  · {memberIds.size} chosen
+                </span>
+              ) : null}
             </span>
+            {members.length > SEARCH_FROM ? (
+              <SearchBox
+                size="sm"
+                aria-label="Search Members"
+                placeholder="Search by name or username"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                }}
+                onClear={() => {
+                  setQuery("");
+                }}
+                onKeyDown={(event) => {
+                  // Enter here must not save the Team.
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+              />
+            ) : null}
             {members.length === 0 ? (
               <p className="text-muted-foreground text-sm">
                 There are no Members yet.{" "}
@@ -121,12 +160,16 @@ function TeamForm({
                 </Button>{" "}
                 first, then come back to put them in this Team.
               </p>
+            ) : listed.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                No Member matches &ldquo;{query.trim()}&rdquo;.
+              </p>
             ) : (
               <ul
                 aria-labelledby="team-members-label"
                 className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border p-2"
               >
-                {members.map((member) => {
+                {listed.map((member) => {
                   const id = `team-member-${member.id}`;
                   return (
                     <li
@@ -140,7 +183,11 @@ function TeamForm({
                           toggle(member.id, checked);
                         }}
                       />
-                      <Label htmlFor={id} className="flex-1 font-normal">
+                      <Label
+                        htmlFor={id}
+                        className="flex flex-1 items-center gap-2 font-normal"
+                      >
+                        <MemberAvatar member={member} size="xs" />
                         {member.displayName}
                       </Label>
                     </li>

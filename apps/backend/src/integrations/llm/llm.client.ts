@@ -5,7 +5,9 @@ import { IntegrationHttp } from "../http/integration-http";
 
 export const llmModelListSchema = z.object({
   data: z.array(
-    z.object({
+    // Loose: a gateway that says how much a model can read does so in a
+    // field of its own choosing (`reportedWindow` knows the usual names).
+    z.looseObject({
       id: z.string(),
       owned_by: z.string().nullish(),
     })

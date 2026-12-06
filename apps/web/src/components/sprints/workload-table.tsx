@@ -13,6 +13,9 @@ import {
   TableRow,
 } from "@teamwise/ui";
 
+import { usePages } from "@/hooks/use-table";
+import { TablePager } from "@/components/dashboard/table-pager";
+
 import { formatPoints, NO_WORK, tallyOpen, tallyTotal } from "./sprint-helpers";
 import { TallyBar } from "./tally-bar";
 
@@ -40,11 +43,13 @@ function MemberRow({
   member,
   most,
   showPoints,
+  showQa,
 }: {
   member: Workload;
   /** The largest issue count anyone in the Project has: the bars' full width. */
   most: number;
   showPoints: boolean;
+  showQa: boolean;
 }) {
   const open = tallyOpen(member.issueTally);
   return (
@@ -92,6 +97,11 @@ function MemberRow({
           />
         </TableCell>
       ) : null}
+      {showQa ? (
+        <TableCell className="text-end">
+          <Count value={member.qaIssueKeys.length} />
+        </TableCell>
+      ) : null}
       <TableCell className="text-end">
         <Count value={member.stalledIssues} tone="amber" />
       </TableCell>
@@ -113,10 +123,13 @@ export function WorkloadTable({
   team,
   most,
   showPoints,
+  showQa,
 }: {
   team: TeamWorkload;
   most: number;
   showPoints: boolean;
+  /** Whether anyone in the Project is the QA of an open issue. */
+  showQa: boolean;
 }) {
   const members = [...team.members].sort(
     (a, b) =>
@@ -124,6 +137,8 @@ export function WorkloadTable({
       tallyTotal(b.issueTally) - tallyTotal(a.issueTally) ||
       a.displayName.localeCompare(b.displayName)
   );
+
+  const pages = usePages(members, 10, "workload");
 
   return (
     <Card className="gap-2 pb-0">
@@ -137,35 +152,45 @@ export function WorkloadTable({
           This Team has no Members yet.
         </p>
       ) : (
-        <Table aria-label={`Workload: ${team.teamName}`}>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-1/4 ps-(--card-spacing)">
-                {team.teamId === null ? "Person" : "Member"}
-              </TableHead>
-              <TableHead>Open issues</TableHead>
-              {showPoints ? (
-                <TableHead className="text-end">Open points</TableHead>
-              ) : null}
-              <TableHead className="text-end">Stalled</TableHead>
-              <TableHead className="text-end">Blocked</TableHead>
-              <TableHead className="text-end">Open Merge Requests</TableHead>
-              <TableHead className="pe-(--card-spacing) text-end">
-                Reviews waiting
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {members.map((member) => (
-              <MemberRow
-                key={member.memberId ?? member.displayName}
-                member={member}
-                most={most}
-                showPoints={showPoints}
-              />
-            ))}
-          </TableBody>
-        </Table>
+        <div>
+          <Table aria-label={`Workload: ${team.teamName}`}>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-1/4 ps-(--card-spacing)">
+                  {team.teamId === null ? "Person" : "Member"}
+                </TableHead>
+                <TableHead>Open issues</TableHead>
+                {showPoints ? (
+                  <TableHead className="text-end">Open points</TableHead>
+                ) : null}
+                {showQa ? (
+                  <TableHead className="text-end">To test</TableHead>
+                ) : null}
+                <TableHead className="text-end">Stalled</TableHead>
+                <TableHead className="text-end">Blocked</TableHead>
+                <TableHead className="text-end">Open Merge Requests</TableHead>
+                <TableHead className="pe-(--card-spacing) text-end">
+                  Reviews waiting
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {pages.visible.map((member) => (
+                <MemberRow
+                  key={member.memberId ?? member.displayName}
+                  member={member}
+                  most={most}
+                  showPoints={showPoints}
+                  showQa={showQa}
+                />
+              ))}
+            </TableBody>
+          </Table>
+          <TablePager
+            pages={pages}
+            noun={team.teamId === null ? "people" : "Members"}
+          />
+        </div>
       )}
     </Card>
   );

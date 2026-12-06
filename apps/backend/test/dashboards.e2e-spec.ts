@@ -13,24 +13,31 @@ import type {
   AttentionView,
   DraftComment,
   EnvironmentsView,
+  JiraBulkOptions,
+  JiraBulkResult,
   JiraIssueOptions,
   Member,
+  MergeRequestComments,
   MergeRequestOptions,
+  MergeRequestSummaryRuns,
+  MergeRequestSummaryStates,
   MergeRequestsView,
   ProjectDetail,
-  QualityView,
   RefreshStatus,
   ReleasesView,
   Repository,
   Settings,
   SprintsView,
+  TestsView,
   TimelineView,
+  VulnerabilitiesView,
 } from "@teamwise/contracts";
 import { STANDARD_FLOW } from "@teamwise/contracts";
 
 import { AppModule } from "../src/app.module";
 import { ApiExceptionFilter } from "../src/common/api-exception.filter";
 import { loadConfig } from "../src/config/config";
+import { SIM_GITLAB } from "../src/simulator/fixtures/world";
 import { TEST_DATABASE_URL, TEST_PORT } from "./test-env";
 
 /**
@@ -128,7 +135,7 @@ describe("Dashboards, actions and AI", () => {
     expect(before.kinds.every((kind) => kind.fetchedAt === null)).toBe(true);
 
     const after = await refresh();
-    expect(after.kinds).toHaveLength(8);
+    expect(after.kinds).toHaveLength(9);
     for (const kind of after.kinds) {
       expect(kind.fetchedAt, kind.kind).not.toBeNull();
       expect(kind.problems, kind.kind).toEqual([]);
@@ -213,6 +220,32 @@ describe("Dashboards, actions and AI", () => {
     // The same Merge Request is not listed twice as both review and stale.
     expect(find("stale_merge_request", "atlas/backend!318")).toBeUndefined();
 
+    // Ranked: someone waiting or something broken first, the rest after.
+    expect(find("review_requested", "atlas/backend!318")!.priority).toBe(
+      "first"
+    );
+    expect(find("pipeline_failed", "atlas/web-portal")!.priority).toBe("first");
+    expect(find("assigned_issue", "ATLAS-160")!.priority).toBe("first");
+    expect(find("assigned_issue", "ATLAS-142")!.priority).toBe("next");
+    expect(find("stalled_issue", "ATLAS-156")!.priority).toBe("next");
+    const order = view.items.map((item) => item.priority);
+    expect(order).toEqual([
+      ...order.filter((priority) => priority === "first"),
+      ...order.filter((priority) => priority === "next"),
+      ...order.filter((priority) => priority === "later"),
+    ]);
+    // Being blocked and the mention asking to chase it are one subject.
+    expect(find("blocked_issue", "ATLAS-151")!.subject).toBe(
+      find("mention", "ATLAS-151")!.subject
+    );
+    expect(view.counts.first).toBe(
+      new Set(
+        view.items
+          .filter((item) => item.priority === "first")
+          .map((item) => item.subject)
+      ).size
+    );
+
     const dismissed = await call("POST", "/attention/dismissals", {
       key: mention.key,
     });
@@ -231,15 +264,20 @@ describe("Dashboards, actions and AI", () => {
   it("shows the active sprint with its issues, and each Member's workload", async () => {
     const view = await get<SprintsView>("/sprints");
     const atlas = view.projects[0]!;
+    // Jira lists the sprint under both of Atlas's boards; it shows once.
+    expect(
+      atlas.sources.flatMap((source) =>
+        source.boards.flatMap((board) => board.activeSprints)
+      )
+    ).toHaveLength(1);
     const sprint = atlas.sources[0]!.boards[0]!.activeSprints[0]!;
 
     expect(sprint.name).toBe("Atlas Sprint 42");
+    // The sprint holds 7 issues and their 5 Sub-tasks; the tally counts the 7.
+    expect(sprint.issues).toHaveLength(12);
     expect(sprint.issueTally).toEqual({ todo: 2, inProgress: 4, done: 1 });
     // Story points are found by the field's name, not a fixed field ID.
     expect(sprint.pointTally).toEqual({ todo: 7, inProgress: 21, done: 3 });
-    expect(atlas.sources[0]!.boards[0]!.upcomingSprints[0]!.name).toBe(
-      "Atlas Sprint 43"
-    );
 
     const issue = (key: string) => sprint.issues.find((i) => i.key === key)!;
     expect(issue("ATLAS-151")).toMatchObject({ blocked: true });
@@ -250,26 +288,104 @@ describe("Dashboards, actions and AI", () => {
     });
 
     const platform = atlas.teams.find((team) => team.teamName === "Platform")!;
+    // A Sub-task is work its assignee carries, whoever holds the story.
     expect(platform.members[0]).toMatchObject({
       displayName: "Nora Haddad",
-      issueTally: { todo: 0, inProgress: 1, done: 0 },
-      openIssueKeys: ["ATLAS-143"],
+      issueTally: { todo: 0, inProgress: 2, done: 0 },
+      openIssueKeys: ["ATLAS-143", "ATLAS-171"],
       openMergeRequests: 1,
     });
     // People with work here who are in no Team are still shown.
+    const others = atlas.teams.find((team) => team.teamId === null)!.members;
+    expect(others.map((member) => member.displayName)).toContain("Omar Rahman");
+    // The stories someone tests are counted beside what is assigned to them.
     expect(
-      atlas.teams
-        .find((team) => team.teamId === null)!
-        .members.map((member) => member.displayName)
-    ).toContain("Omar Rahman");
-    expect(atlas.unassigned).toBe(1);
+      others.find((member) => member.displayName === "Lina Park")
+    ).toMatchObject({
+      openIssueKeys: ["ATLAS-173"],
+      qaIssueKeys: ["ATLAS-142", "ATLAS-143"],
+    });
+    // One story and three Sub-tasks.
+    expect(atlas.unassigned).toBe(4);
+  });
+
+  it("shows a story's Sub-tasks, links and QA, the sprint ahead and the Backlog", async () => {
+    const view = await get<SprintsView>("/sprints");
+    const board = view.projects[0]!.sources[0]!.boards[0]!;
+    const sprint = board.activeSprints[0]!;
+    const issue = (key: string) => sprint.issues.find((i) => i.key === key)!;
+
+    // The QA field is found by its name, like story points.
+    expect(view.qaField).toBe("QA");
+    expect(issue("ATLAS-142")).toMatchObject({
+      assignee: { displayName: "Sam Lead (simulated)" },
+      qa: { username: "lina.qa", displayName: "Lina Park" },
+      parentKey: null,
+    });
+    expect(issue("ATLAS-147").qa).toBeNull();
+
+    expect(
+      sprint.issues
+        .filter((i) => i.parentKey === "ATLAS-142")
+        .map((i) => [i.key, i.status, i.assignee?.displayName ?? null])
+    ).toEqual([
+      ["ATLAS-171", "In Progress", "Nora Haddad"],
+      ["ATLAS-172", "To Do", null],
+      ["ATLAS-173", "To Do", "Lina Park"],
+    ]);
+    expect(issue("ATLAS-171").memberId).toBe(nora.id);
+
+    // A link is worded from this issue's side of it.
+    expect(issue("ATLAS-156").links).toEqual([
+      expect.objectContaining({
+        relation: "is blocked by",
+        key: "ATLAS-151",
+        status: "Blocked",
+        statusCategory: "in_progress",
+      }),
+    ]);
+    expect(issue("ATLAS-147").links[0]).toMatchObject({
+      relation: "relates to",
+      key: "ATLAS-160",
+    });
+
+    expect(board.upcomingSprints).toHaveLength(1);
+    expect(board.upcomingSprints[0]).toMatchObject({ name: "Atlas Sprint 43" });
+    expect(board.upcomingSprints[0]!.issues.map((i) => i.key)).toEqual([
+      "ATLAS-164",
+      "ATLAS-165",
+    ]);
+
+    // The Backlog lists parents only; their Sub-tasks are asked for by key.
+    expect(board.backlogTotal).toBe(4);
+    expect(board.backlog.map((i) => [i.key, i.parentKey])).toEqual([
+      ["ATLAS-161", null],
+      ["ATLAS-162", null],
+      ["ATLAS-163", null],
+      ["ATLAS-160", null],
+      ["ATLAS-176", "ATLAS-163"],
+    ]);
+
+    // What is planned is not work under way: nobody is carrying it yet.
+    const attention = await get<AttentionView>("/attention");
+    expect(
+      attention.items.filter((item) =>
+        ["ATLAS-161", "ATLAS-162", "ATLAS-164"].some((key) =>
+          item.key.includes(key)
+        )
+      )
+    ).toEqual([]);
   });
 
   it("applies a changed threshold without collecting again", async () => {
     const settings = await get<Settings>("/settings");
     await call("PUT", "/settings", {
       ...settings,
-      thresholds: { staleMergeRequestDays: 30, stalledIssueDays: 30 },
+      thresholds: {
+        ...settings.thresholds,
+        staleMergeRequestDays: 30,
+        stalledIssueDays: 30,
+      },
     });
 
     const sprints = await get<SprintsView>("/sprints");
@@ -295,13 +411,30 @@ describe("Dashboards, actions and AI", () => {
     expect(view.open.map((mr) => mr.reference).sort()).toEqual([
       "atlas/backend!311",
       "atlas/backend!318",
+      "atlas/backend!320",
+      "atlas/backend!321",
+      "atlas/backend!322",
       "atlas/web-portal!204",
+      "atlas/web-portal!206",
     ]);
     expect(view.open.find((mr) => mr.iid === 318)).toMatchObject({
       issueKeys: ["ATLAS-147"],
       reviewers: [{ username: "lead.sim" }],
       isPromotion: false,
     });
+    // What the status of an open one is read from. Merged ones are not asked.
+    expect(view.open.find((mr) => mr.iid === 320)).toMatchObject({
+      pipeline: { status: "success" },
+      approvals: {
+        approvedBy: [{ username: "nora.dev", name: "Nora Haddad" }],
+        left: 0,
+      },
+    });
+    expect(view.open.find((mr) => mr.iid === 321)).toMatchObject({
+      pipeline: { status: "failed" },
+      approvals: { approvedBy: [], left: 1 },
+    });
+    expect(view.merged.every((mr) => mr.approvals === null)).toBe(true);
     expect(
       view.merged.filter((mr) => mr.isPromotion).map((mr) => mr.title)
     ).toEqual([
@@ -318,10 +451,13 @@ describe("Dashboards, actions and AI", () => {
     )!;
 
     expect(repository.productionBranch).toBe("master");
-    expect(repository.releases.map((release) => release.tag)).toEqual([
-      "v2.3.1",
-      "v2.3.0",
-    ]);
+    // Newest first, a year of them, and GitLab has no more than were read.
+    expect(repository.releases).toHaveLength(25);
+    expect(
+      repository.releases.slice(0, 3).map((release) => release.tag)
+    ).toEqual(["v2.3.1", "v2.3.0", "v2.2.2"]);
+    expect(repository.releases.at(-1)!.tag).toBe("v1.6.0");
+    expect(repository.olderNotRead).toBe(false);
     expect(repository.releases[0]!.commitCount).toBe(4);
     expect(repository.unreleased).toMatchObject({ count: 1 });
     expect(view.projects[0]!.versions.map((version) => version.name)).toEqual([
@@ -356,7 +492,17 @@ describe("Dashboards, actions and AI", () => {
     ).toMatchObject({
       title: "ATLAS-152 moved to Done: Session expires during a long upload",
       detail: "From To Do by Lina Park",
+      // The same event in parts, as the Timeline screen draws it.
+      subject: "ATLAS-152",
+      summary: "Session expires during a long upload",
+      from: "To Do",
+      to: "Done",
+      statusCategory: "done",
+      person: "Lina Park",
     });
+    expect(
+      view.events.find((event) => event.kind === "promotion")
+    ).toMatchObject({ subject: "backend", from: "stage", to: "master" });
     expect(
       view.events.find((event) => event.kind === "merged")!.title
     ).toContain("ATLAS-152 Keep the session alive");
@@ -364,8 +510,59 @@ describe("Dashboards, actions and AI", () => {
     expect(view.events.filter((event) => event.overdue)).toEqual([]);
   });
 
-  it("reports coverage with its trend and vulnerabilities per Package", async () => {
-    const view = await get<QualityView>("/quality");
+  it("reports each Repository's tests: how many, which suites, what failed, how long", async () => {
+    const view = await get<TestsView>("/tests");
+    const of = (id: string) =>
+      view.projects[0]!.repositories.find((r) => r.repositoryId === id)!;
+
+    const tests = of(backend.id).tests!;
+    expect(tests.branch).toBe("develop");
+    expect(tests.pipeline).toMatchObject({ status: "success" });
+    // The whole pipeline takes longer than its tests: builds and waiting too.
+    expect(tests.pipeline!.seconds).toBeGreaterThan(tests.testSeconds!);
+    expect(tests.tally).toEqual({
+      total: 536,
+      passed: 533,
+      failed: 0,
+      skipped: 3,
+    });
+    expect(
+      tests.suites.map((suite) => [suite.name, suite.tally.total]).sort()
+    ).toEqual([
+      ["contract", 28],
+      ["integration", 96],
+      ["unit", 412],
+    ]);
+    // The list holds the slowest tests when there are more than it keeps.
+    expect(tests.cases).toHaveLength(500);
+    expect(tests.cases[0]).toMatchObject({
+      suite: "integration",
+      status: "passed",
+    });
+    expect(tests.cases[0]!.seconds).toBeGreaterThan(tests.cases[499]!.seconds!);
+
+    // Failed tests head the list, even when the pipeline itself passed.
+    const portalTests = of(portal.id).tests!;
+    expect(portalTests.tally).toMatchObject({ total: 274, failed: 2 });
+    expect(portalTests.cases.slice(0, 3).map((test) => test.status)).toEqual([
+      "failed",
+      "failed",
+      "passed",
+    ]);
+
+    // One reading per finished pipeline, oldest first, for the trends.
+    expect(tests.history.map((reading) => reading.tests)).toEqual([
+      476, 491, 506, 521, 536,
+    ]);
+    expect(tests.history.at(-1)).toMatchObject({
+      coverage: 84.2,
+      failed: 0,
+      status: "success",
+    });
+  });
+
+  it("reports coverage with its trend, and reads no pipeline twice", async () => {
+    const view = await get<TestsView>("/tests");
     const of = (id: string) =>
       view.projects[0]!.repositories.find((r) => r.repositoryId === id)!;
 
@@ -379,6 +576,19 @@ describe("Dashboards, actions and AI", () => {
       latest: 71.9,
       change: -0.6,
     });
+
+    await call("POST", "/refresh", { kinds: ["coverage"] });
+    const again = (
+      await get<TestsView>("/tests")
+    ).projects[0]!.repositories.find((r) => r.repositoryId === backend.id)!;
+    expect(again.coverage!.points).toHaveLength(5);
+    expect(again.tests!.history).toHaveLength(5);
+  });
+
+  it("reports vulnerabilities per Package: open, resolved and dismissed", async () => {
+    const view = await get<VulnerabilitiesView>("/vulnerabilities");
+    const of = (id: string) =>
+      view.projects[0]!.repositories.find((r) => r.repositoryId === id)!;
 
     const found = of(backend.id).vulnerabilities!;
     expect(found.source).toBe("graphql");
@@ -394,14 +604,6 @@ describe("Dashboards, actions and AI", () => {
       dependency: "ws",
     });
     expect(of(portal.id).vulnerabilities!.dismissed).toBe(1);
-
-    // Collecting again reads no pipeline twice: the trend does not grow.
-    await call("POST", "/refresh", { kinds: ["coverage"] });
-    expect(
-      (await get<QualityView>("/quality")).projects[0]!.repositories.find(
-        (r) => r.repositoryId === backend.id
-      )!.coverage!.points
-    ).toHaveLength(5);
   });
 
   it("keeps the rest of the data when one Repository cannot be read, and says which", async () => {
@@ -424,7 +626,7 @@ describe("Dashboards, actions and AI", () => {
     expect(
       view.projects[0]!.repositories.find((r) => r.repositoryId === backend.id)!
         .releases
-    ).toHaveLength(2);
+    ).toHaveLength(25);
 
     await call("DELETE", `/repositories/${ghost.body.id}`);
     await refresh();
@@ -501,6 +703,164 @@ describe("Dashboards, actions and AI", () => {
     expect(latest!.error).toContain("nothing at this address");
   });
 
+  it("changes several issues on one confirmation, and says what came of each", async () => {
+    const bulk = (issueKeys: string[], change: unknown) =>
+      call<JiraBulkResult>("POST", "/actions/jira/bulk", { issueKeys, change });
+    const summaries = (result: { body: JiraBulkResult }) =>
+      result.body.results.map((r) => [r.issueKey, r.succeeded, r.summary]);
+
+    // The Sub-tasks nobody holds, across two stories, go to one person.
+    const assigned = await bulk(["ATLAS-172", "ATLAS-174", "ATLAS-175"], {
+      type: "assign",
+      to: { who: "member", memberId: nora.id },
+    });
+    expect(assigned.status).toBe(200);
+    expect(summaries(assigned)).toEqual([
+      ["ATLAS-172", true, "Assigned to Nora Haddad"],
+      ["ATLAS-174", true, "Assigned to Nora Haddad"],
+      ["ATLAS-175", true, "Assigned to Nora Haddad"],
+    ]);
+
+    // "Me" is whoever the Jira token belongs to.
+    const tested = await bulk(["ATLAS-147", "ATLAS-155"], {
+      type: "assign_qa",
+      to: { who: "me" },
+    });
+    expect(summaries(tested)).toEqual([
+      ["ATLAS-147", true, "QA set to Sam Lead (simulated)"],
+      ["ATLAS-155", true, "QA set to Sam Lead (simulated)"],
+    ]);
+
+    const options = await call<JiraBulkOptions>(
+      "POST",
+      "/actions/jira/bulk/options",
+      { issueKeys: ["ATLAS-155", "ATLAS-142"] }
+    );
+    expect(options.status).toBe(200);
+    expect(
+      options.body.issues.map((i) => [
+        i.key,
+        i.status,
+        i.transitions.some((t) => t.toStatus === "In Progress"),
+      ])
+    ).toEqual([
+      ["ATLAS-155", "To Do", true],
+      ["ATLAS-142", "In Progress", false],
+    ]);
+
+    // One of the two is already there. It is left alone and the other moves.
+    const started = await bulk(["ATLAS-155", "ATLAS-142"], {
+      type: "transition",
+      toStatus: "In Progress",
+    });
+    expect(summaries(started)).toEqual([
+      ["ATLAS-155", true, "Moved to In Progress"],
+      ["ATLAS-142", false, "Moved to In Progress"],
+    ]);
+    expect(started.body.results[1]!.error).toContain(
+      "no change to In Progress"
+    );
+
+    // Carried over to the next sprint, planned in from the Backlog, taken out.
+    const moves = [
+      await bulk(["ATLAS-155"], {
+        type: "move",
+        sprintId: 43,
+        sprintName: "Atlas Sprint 43",
+      }),
+      await bulk(["ATLAS-161"], {
+        type: "move",
+        sprintId: 42,
+        sprintName: "Atlas Sprint 42",
+      }),
+      await bulk(["ATLAS-164"], {
+        type: "move",
+        sprintId: null,
+        sprintName: null,
+      }),
+      // A Sub-task goes where its parent goes; Jira's refusal is passed on.
+      await bulk(["ATLAS-171"], {
+        type: "move",
+        sprintId: 43,
+        sprintName: "Atlas Sprint 43",
+      }),
+    ];
+    expect(moves.flatMap(summaries)).toEqual([
+      ["ATLAS-155", true, "Moved to Atlas Sprint 43"],
+      ["ATLAS-161", true, "Moved to Atlas Sprint 42"],
+      ["ATLAS-164", true, "Moved to the Backlog"],
+      ["ATLAS-171", false, "Moved to Atlas Sprint 43"],
+    ]);
+    expect(moves[3]!.body.results[0]!.error).toContain("sub-task");
+
+    // A mention is written for each issue's own assignee, where it has one.
+    const asked = await bulk(["ATLAS-156", "ATLAS-162"], {
+      type: "comment",
+      body: "Any news on this?",
+      mentionAssignee: true,
+    });
+    expect(summaries(asked)).toEqual([
+      ["ATLAS-156", true, "Commented: [~omar.dev] Any news on this?"],
+      ["ATLAS-162", true, "Commented: Any news on this?"],
+    ]);
+
+    await refresh();
+    const view = await get<SprintsView>("/sprints");
+    const board = view.projects[0]!.sources[0]!.boards[0]!;
+    const sprint = board.activeSprints[0]!;
+    const next = board.upcomingSprints[0]!;
+    const keys = (issues: Array<{ key: string }>) =>
+      issues.map((i) => i.key).sort();
+
+    expect(keys(sprint.issues)).toContain("ATLAS-161");
+    expect(keys(sprint.issues)).not.toContain("ATLAS-155");
+    // The story took its Sub-tasks along, with their new assignee.
+    expect(keys(next.issues)).toEqual([
+      "ATLAS-155",
+      "ATLAS-165",
+      "ATLAS-174",
+      "ATLAS-175",
+    ]);
+    expect(next.issues.find((i) => i.key === "ATLAS-174")).toMatchObject({
+      parentKey: "ATLAS-155",
+      memberId: nora.id,
+    });
+    expect(next.issues.find((i) => i.key === "ATLAS-155")).toMatchObject({
+      status: "In Progress",
+      qa: { username: "lead.sim" },
+    });
+    expect(keys(board.backlog)).toContain("ATLAS-164");
+
+    // Every write that was sent is on record, the refused one with its reason.
+    const log = await get<ActionLogEntry[]>("/actions/log");
+    expect(
+      log.find((e) => e.target === "ATLAS-171" && e.action === "move")
+    ).toMatchObject({ succeeded: false });
+    expect(
+      log
+        .filter((e) => e.action === "assign_qa")
+        .map((e) => e.target)
+        .sort()
+    ).toEqual(["ATLAS-147", "ATLAS-155"]);
+    // The change Jira did not offer was never sent, so it is not there.
+    expect(
+      log.filter((e) => e.target === "ATLAS-142" && e.action === "transition")
+    ).toEqual([]);
+  });
+
+  it("refuses a bulk change that names nothing, too much, or something that is not an issue", async () => {
+    const change = { type: "assign", to: { who: "nobody" } };
+    const send = (issueKeys: string[]) =>
+      call("POST", "/actions/jira/bulk", { issueKeys, change });
+
+    expect((await send([])).status).toBe(422);
+    expect((await send(["ATLAS-1 OR 1=1"])).status).toBe(422);
+    expect(
+      (await send(Array.from({ length: 101 }, (_, i) => `ATLAS-${i + 1}`)))
+        .status
+    ).toBe(422);
+  });
+
   it("approves and comments on a Merge Request", async () => {
     const path = "/actions/gitlab/merge-requests/101/318";
     expect(await get<MergeRequestOptions>(path)).toMatchObject({
@@ -520,6 +880,103 @@ describe("Dashboards, actions and AI", () => {
     });
   });
 
+  it("reads what people said on a Merge Request, thread by thread", async () => {
+    const { threads, more } = await get<MergeRequestComments>(
+      "/merge-requests/101/318/comments"
+    );
+    expect(more).toBe(false);
+
+    // A review comment sits on its line of the changes, with its reply.
+    expect(threads[0]).toMatchObject({
+      position: { path: "src/invoices/vat.ts", line: 15 },
+      resolved: false,
+    });
+    expect(threads[0]!.comments.map(({ author }) => author?.name)).toEqual([
+      "Omar Rahman",
+      "Nora Haddad",
+    ]);
+
+    // What GitLab noted itself is not a comment; what was just posted is.
+    const said = threads.flatMap(({ comments }) => comments);
+    expect(said.map(({ body }) => body)).not.toContain("added 1 commit");
+    expect(said.at(-1)).toMatchObject({
+      body: "Approved, thanks.",
+      author: { username: "lead.sim" },
+    });
+    expect(threads.at(-1)).toMatchObject({ position: null, resolved: null });
+
+    const unknown = await call("GET", "/merge-requests/101/99999/comments");
+    expect(unknown.status).toBe(502);
+  });
+
+  it("keeps every summary of a Merge Request with who asked for it, and says when the changes have moved on", async () => {
+    const runsPath = "/ai/merge-request-summaries/102/204";
+    const summarise = async (regenerate = false) =>
+      (
+        await call<{ note: AiNote }>("POST", "/ai/merge-request-summary", {
+          gitlabProjectId: 102,
+          iid: 204,
+          regenerate,
+        })
+      ).body.note;
+    const stateOf = async () =>
+      (
+        await get<MergeRequestSummaryStates>("/ai/merge-request-summaries")
+      ).summaries.find(({ reference }) => reference === "atlas/web-portal!204");
+
+    await refresh();
+    expect((await get<MergeRequestSummaryRuns>(runsPath)).runs).toEqual([]);
+    expect(await stateOf()).toBeUndefined();
+
+    const first = await summarise();
+    expect(first).toMatchObject({
+      subject: "atlas/web-portal!204",
+      ranBy: { username: "lead.sim", name: "Sam Lead (simulated)" },
+      outdated: false,
+    });
+    // Nothing changed, so asking again returns the summary already written.
+    expect((await summarise()).id).toBe(first.id);
+    // Asked to write it again all the same, it keeps both.
+    const second = await summarise(true);
+    expect(second.id).not.toBe(first.id);
+    expect(
+      (await get<MergeRequestSummaryRuns>(runsPath)).runs.map(({ id }) => id)
+    ).toEqual([second.id, first.id]);
+    expect(await stateOf()).toMatchObject({
+      runs: 2,
+      latest: { ranBy: { username: "lead.sim" }, outdated: false },
+    });
+
+    // Its author pushes a commit, and the next collection sees it.
+    const pushed = SIM_GITLAB.mergeRequests.find(({ id }) => id === 7002)!;
+    const before = pushed.sha;
+    pushed.sha = "f00d".repeat(10);
+    try {
+      await refresh();
+      expect((await stateOf())!.latest.outdated).toBe(true);
+      expect(
+        (await get<MergeRequestSummaryRuns>(runsPath)).runs.map(
+          ({ outdated }) => outdated
+        )
+      ).toEqual([true, true]);
+
+      // The commit changed no file, so the latest summary still holds: it is
+      // not written a third time, and it is current again.
+      expect((await summarise()).id).toBe(second.id);
+      expect(await stateOf()).toMatchObject({
+        runs: 2,
+        latest: { outdated: false },
+      });
+      expect(
+        (await get<MergeRequestSummaryRuns>(runsPath)).runs.map(
+          ({ outdated }) => outdated
+        )
+      ).toEqual([false, true]);
+    } finally {
+      pushed.sha = before;
+    }
+  });
+
   it("writes a briefing once, keeps it, and says when the data has moved on", async () => {
     const status = await get<AiStatus>("/ai/status");
     expect(status).toMatchObject({ configured: true, model: "glm-5.3" });
@@ -534,6 +991,10 @@ describe("Dashboards, actions and AI", () => {
     expect(written.body.note.content).toContain(
       "Simulated answer from glm-5.3"
     );
+    // What the text names and teamwise has collected can be opened.
+    const [named] = written.body.note.references;
+    expect(written.body.note.content).toContain(named!.text);
+    expect(named!.url).toMatch(/^https?:\/\//);
     expect((await get<{ note: AiNote }>("/ai/briefing")).note).toMatchObject({
       outdated: false,
       model: "glm-5.3",
@@ -568,6 +1029,38 @@ describe("Dashboards, actions and AI", () => {
     await call("DELETE", "/settings");
   });
 
+  it("sizes a Merge Request review to what the chosen model can read", async () => {
+    const review = async () =>
+      (
+        await call<{ note: AiNote }>("POST", "/ai/merge-request-summary", {
+          gitlabProjectId: 101,
+          iid: 311,
+          regenerate: true,
+        })
+      ).body.note;
+    const sent = (note: AiNote) =>
+      Number(/from the (\d+) characters/.exec(note.content)![1]);
+
+    // The gateway states this model's context window, and the whole change
+    // (a dozen files and a lockfile) fits in it.
+    const large = await review();
+    expect(large.model).toBe("glm-5.3");
+    expect(sent(large)).toBeGreaterThan(100_000);
+
+    // It states none for this one. The first request is refused as too
+    // long; the refusal names the limit, and the review is fitted to it.
+    const settings = await get<Settings>("/settings");
+    await call("PUT", "/settings", { ...settings, aiModel: "glm-5.3-mini" });
+    try {
+      const small = await review();
+      expect(small.model).toBe("glm-5.3-mini");
+      expect(sent(small)).toBeLessThan(16_000 * 4);
+      expect(sent(small)).toBeGreaterThan(20_000);
+    } finally {
+      await call("DELETE", "/settings");
+    }
+  });
+
   it("passes the simulator's own error bodies through, as the real systems would send them", async () => {
     // Jira names the unknown key in a 400; the issue lookup relies on that.
     const response = await fetch(
@@ -590,6 +1083,7 @@ describe("Dashboards, actions and AI", () => {
     expect(answer.status).toBe(201);
     expect(answer.body.consulted).toEqual(["Needs my attention"]);
     expect(answer.body.content).toContain("looked up 1 data set");
+    expect(answer.body.references.length).toBeGreaterThan(0);
   });
 
   it("drafts a comment without sending anything", async () => {

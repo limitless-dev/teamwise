@@ -20,7 +20,9 @@ import {
 } from "@teamwise/ui";
 
 import { formatDateTime, plural, timeAgo } from "@/lib/format";
+import { usePages } from "@/hooks/use-table";
 import { IssueKeys } from "@/components/dashboard/markers";
+import { TablePager } from "@/components/dashboard/table-pager";
 
 import { waitedFor } from "./gap-summary";
 import { GapTicks } from "./gap-ticks";
@@ -29,6 +31,7 @@ const AMBER = "text-warning";
 
 /** The commits on one side of a Gap, newest first. */
 function CommitTable({ side }: { side: GapSide }) {
+  const pages = usePages(side.commits, 10, "commits");
   return (
     <div className="bg-card max-h-[26rem] overflow-y-auto rounded-md border">
       <Table className="text-xs">
@@ -41,7 +44,7 @@ function CommitTable({ side }: { side: GapSide }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {side.commits.map((commit) => (
+          {pages.visible.map((commit) => (
             <TableRow key={commit.sha}>
               <TableCell className="w-full min-w-56 py-1.5 ps-3 whitespace-normal">
                 {commit.title}
@@ -65,6 +68,7 @@ function CommitTable({ side }: { side: GapSide }) {
           ))}
         </TableBody>
       </Table>
+      <TablePager pages={pages} noun="commits" className="px-3" />
     </div>
   );
 }

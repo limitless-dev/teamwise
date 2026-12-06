@@ -1,7 +1,13 @@
 "use client";
 
 import type * as React from "react";
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import {
+  ArrowDownIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  FunnelIcon,
+} from "lucide-react";
 
 import { cn } from "@teamwise/ui/lib/utils";
 
@@ -82,19 +88,27 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
+// DGA's header controls, sort and filter alike: a 20px box that fills dark
+// once it is in effect.
+const HEAD_CONTROL = "grid size-5 shrink-0 place-items-center rounded-sm";
+const HEAD_CONTROL_ON = "bg-foreground text-background";
+
 /**
  * A column heading that sorts its column: the label and DGA's sort icon in
  * one button. `direction` is null while another column, or none, sorts.
+ * `filter` takes the column's `TableFilterButton`, set after the sort.
  */
 function TableSortHead({
   className,
   direction,
   onSort,
+  filter,
   children,
   ...props
 }: React.ComponentProps<"th"> & {
   direction: "asc" | "desc" | null;
   onSort: () => void;
+  filter?: React.ReactNode;
 }) {
   const Icon =
     direction === "asc"
@@ -114,26 +128,79 @@ function TableSortHead({
       className={className}
       {...props}
     >
-      <button
-        type="button"
-        data-slot="table-sort"
-        className="group/sort focus-visible:focus-ring-inset -mx-1 inline-flex h-8 items-center gap-2 rounded-sm px-1 font-medium outline-none"
-        onClick={onSort}
-      >
-        {children}
-        {/* DGA's sort control: a 20px box, filled dark once its column sorts. */}
-        <span
-          className={cn(
-            "grid size-5 shrink-0 place-items-center rounded-sm transition-colors",
-            direction === null
-              ? "text-foreground group-hover/sort:bg-pressed"
-              : "bg-foreground text-background"
-          )}
+      <span className="inline-flex items-center gap-2">
+        <button
+          type="button"
+          data-slot="table-sort"
+          className="group/sort focus-visible:focus-ring-inset -mx-1 inline-flex h-8 items-center gap-2 rounded-sm px-1 font-medium outline-none"
+          onClick={onSort}
         >
-          <Icon aria-hidden className="size-4" />
-        </span>
-      </button>
+          {children}
+          <span
+            className={cn(
+              HEAD_CONTROL,
+              "transition-colors",
+              direction === null
+                ? "text-foreground group-hover/sort:bg-pressed"
+                : HEAD_CONTROL_ON
+            )}
+          >
+            <Icon aria-hidden className="size-4" />
+          </span>
+        </button>
+        {filter}
+      </span>
     </TableHead>
+  );
+}
+
+/** A column heading that filters its column but does not sort it. */
+function TableFilterHead({
+  filter,
+  children,
+  ...props
+}: React.ComponentProps<"th"> & { filter?: React.ReactNode }) {
+  return (
+    <TableHead {...props}>
+      <span className="inline-flex items-center gap-2">
+        {children}
+        {filter}
+      </span>
+    </TableHead>
+  );
+}
+
+/**
+ * DGA's filter control for a column heading: the funnel in a 20px box, dark
+ * while the column is filtered. It is a popover's trigger, so it goes inside
+ * a `Popover` or `Filtration` whose content holds the column's options.
+ */
+function TableFilterButton({
+  className,
+  active = false,
+  ...props
+}: PopoverPrimitive.Trigger.Props & {
+  /** The column has a filter on. */
+  active?: boolean;
+}) {
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="table-filter"
+      data-active={active ? "" : undefined}
+      className={cn(
+        HEAD_CONTROL,
+        "text-foreground hover:bg-pressed aria-expanded:bg-pressed focus-visible:focus-ring relative transition-colors outline-none after:absolute after:-inset-1.5",
+        active &&
+          cn(
+            HEAD_CONTROL_ON,
+            "hover:bg-foreground aria-expanded:bg-foreground"
+          ),
+        className
+      )}
+      {...props}
+    >
+      <FunnelIcon aria-hidden className="size-4" />
+    </PopoverPrimitive.Trigger>
   );
 }
 
@@ -170,6 +237,8 @@ export {
   TableFooter,
   TableHead,
   TableSortHead,
+  TableFilterHead,
+  TableFilterButton,
   TableRow,
   TableCell,
   TableCaption,

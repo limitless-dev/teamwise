@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -8,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ConnectionCheckResult } from "@teamwise/contracts";
 
 import { SIMULATOR_TOKENS, simulatorBaseUrls } from "../../config/config";
+import { RepositoryClones } from "../../integrations/git/repository-clones";
 import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
 import { JiraClient } from "../../integrations/jira/jira.client";
 import { LlmClient } from "../../integrations/llm/llm.client";
@@ -16,6 +20,7 @@ import {
   ConnectionCheckRunner,
   type CheckRunnerDeps,
   type CheckTargets,
+  type ConfirmedTarget,
 } from "./connection-check.runner";
 
 /**
@@ -26,6 +31,7 @@ import {
 describe("ConnectionCheckRunner against the simulator", () => {
   let app: NestFastifyApplication;
   let urls: ReturnType<typeof simulatorBaseUrls>;
+  let dataDir: string;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -35,6 +41,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
       new FastifyAdapter()
     );
     await app.listen(0, "127.0.0.1");
+    dataDir = await mkdtemp(join(tmpdir(), "teamwise-check-"));
     urls = simulatorBaseUrls(
       (await app.getUrl()).replace("[::1]", "127.0.0.1")
     );
@@ -42,6 +49,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
 
   afterAll(async () => {
     await app.close();
+    await rm(dataDir, { recursive: true, force: true });
   });
 
   const timeoutMs = 5000;
@@ -60,6 +68,12 @@ describe("ConnectionCheckRunner against the simulator", () => {
         token: SIMULATOR_TOKENS.gitlab,
         timeoutMs,
       }),
+      clones: new RepositoryClones({
+        baseUrl: urls.gitlab,
+        token: SIMULATOR_TOKENS.gitlab,
+        dataDir,
+        mode: "simulated",
+      }),
       llm: new LlmClient({
         baseUrl: urls.llm,
         token: SIMULATOR_TOKENS.llm,
@@ -67,6 +81,7 @@ describe("ConnectionCheckRunner against the simulator", () => {
       }),
       llmDefaultModel: "glm-5.3",
       probes: { database: ok, redis: ok },
+      onConfirmed: () => undefined,
       ...overrides,
     });
   }
@@ -154,11 +169,15 @@ describe("ConnectionCheckRunner against the simulator", () => {
       "infrastructure.redis",
       "jira.auth",
       "jira.server",
+      "jira.people",
+      "jira.avatar",
       "jira.search",
       "jira.mentions",
       "jira.agile",
       "gitlab.auth",
       "gitlab.version",
+      "gitlab.people",
+      "gitlab.avatar",
       "gitlab.todos",
       "gitlab.reviews",
       "gitlab.events",
@@ -171,6 +190,57 @@ describe("ConnectionCheckRunner against the simulator", () => {
     expect(results.get("jira.auth")!.endpoint).toBe("GET /rest/api/2/myself");
     expect(results.get("jira.mentions")!.summary).toContain("real mention");
     expect(results.get("gitlab.reviews")!.summary).toContain("2 open");
+    expect(results.get("jira.people")!.endpoint).toBe(
+      "GET /rest/api/2/user/search?username=lead.sim&maxResults=10"
+    );
+    expect(results.get("gitlab.avatar")).toMatchObject({
+      summary: "Your avatar is readable (image/png, 1 KB).",
+      endpoint: "GET /uploads/-/system/user/avatar/7/avatar.png",
+      httpStatus: 200,
+    });
+  });
+
+  it("warns, without failing, when avatars are kept where teamwise does not read or cannot be read", async () => {
+    // The same simulator under another host name: the avatar addresses it
+    // gives then point away from the configured base URL.
+    const alias = urls.gitlab.replace("127.0.0.1", "gitlab.test");
+    const results = byId(
+      await runner({
+        gitlab: new GitlabClient({
+          baseUrl: alias,
+          token: SIMULATOR_TOKENS.gitlab,
+          timeoutMs,
+          fetch: (input, init) =>
+            fetch(String(input).replace("gitlab.test", "127.0.0.1"), init),
+        }),
+        // Jira hands the address over, then refuses the avatar itself.
+        jira: new JiraClient({
+          baseUrl: urls.jira,
+          token: SIMULATOR_TOKENS.jira,
+          timeoutMs,
+          fetch: (input, init) =>
+            String(input).includes("/secure/useravatar")
+              ? Promise.resolve(
+                  new Response(null, {
+                    status: 302,
+                    headers: { location: "/login.jsp" },
+                  })
+                )
+              : fetch(input, init),
+        }),
+      }).run({ jiraSources: [], repositories: [] })
+    );
+
+    const gitlab = results.get("gitlab.avatar")!;
+    expect(gitlab.status).toBe("warn");
+    expect(gitlab.summary).toContain("which teamwise does not read");
+    expect(gitlab.hint).toContain("GITLAB_BASE_URL");
+
+    const jira = results.get("jira.avatar")!;
+    expect(jira).toMatchObject({ status: "warn", httpStatus: 302 });
+    expect(jira.summary).toContain("Initials are shown instead.");
+    expect(jira.detail).toBe("Redirected to /login.jsp");
+    expect(jira.endpoint).toContain("GET /secure/useravatar?ownerId=");
   });
 
   it("checks each configured Jira Source and says when one is missing or has no sprints", async () => {
@@ -190,6 +260,29 @@ describe("ConnectionCheckRunner against the simulator", () => {
       failureKind: "not_found",
       httpStatus: 404,
     });
+  });
+
+  it("tells which Jira Sources and Repositories answered, with what they are called there", async () => {
+    const confirmed: ConfirmedTarget[] = [];
+    await runner({ onConfirmed: (target) => confirmed.push(target) }).run(
+      targets
+    );
+
+    const jira = confirmed.filter((target) => target.type === "jiraSource");
+    // A kanban board has no sprints, but Jira did confirm it; GONE is unknown.
+    expect(jira).toEqual([
+      { type: "jiraSource", id: "js-1", name: "Atlas Platform" },
+      { type: "jiraSource", id: "js-2", name: "Atlas Scrum" },
+      { type: "jiraSource", id: "js-3", name: "Nova Kanban" },
+    ]);
+
+    const gitlab = confirmed.filter((target) => target.type === "repository");
+    // mobile-api was saved without its GitLab ID; atlas/ghost does not exist.
+    expect(gitlab.map((target) => target.id)).toEqual(["r-1", "r-2"]);
+    expect(gitlab[1]).toMatchObject({
+      project: { path_with_namespace: "nova/mobile-api", name: "mobile-api" },
+    });
+    expect(gitlab[1]!.project.id).toEqual(expect.any(Number));
   });
 
   it("counts the commits waiting on each Promotion Path, in the direction of the path", async () => {
@@ -232,8 +325,27 @@ describe("ConnectionCheckRunner against the simulator", () => {
     );
     expect(results.get("jira.transitions")!.summary).toContain("can move to");
 
+    // The QA field is found by name too, past a text field named alike.
+    expect(results.get("jira.qa-field")).toMatchObject({
+      status: "pass",
+      summary: '"QA" is customfield_10300.',
+    });
+    expect(results.get("jira.issue-structure")).toMatchObject({
+      status: "pass",
+    });
+    expect(results.get("jira.issue-structure")!.summary).toMatch(
+      /^ATLAS-\d+ names its parent ATLAS-\d+; ATLAS-\d+ lists its \d Sub-tasks?/
+    );
+
+    // A sprint's Sub-tasks come back with it: 7 issues and their 5 Sub-tasks.
     expect(results.get("jira.source.js-2.work")!.summary).toContain(
-      "Atlas Sprint 42 holds 7 issues"
+      "Atlas Sprint 42 holds 12 issues"
+    );
+    expect(results.get("jira.source.js-2.backlog")!.summary).toContain(
+      "holds 4 issues"
+    );
+    expect(results.get("jira.source.js-3.backlog")!.summary).toContain(
+      "No scrum board here"
     );
     expect(results.get("jira.source.js-3.work")!.summary).toContain(
       "has no sprints; its 2 open issues"
@@ -245,10 +357,49 @@ describe("ConnectionCheckRunner against the simulator", () => {
     expect(results.get("gitlab.token")).toMatchObject({ status: "pass" });
     expect(
       results.get("gitlab.repository.r-1.merge-requests")!.summary
-    ).toMatch(/2 open, 3 merged .* its changed files/);
+    ).toMatch(
+      /5 open, 3 merged .* its changed files, its 1 approval, its latest pipeline \(success\) and 2 comments/
+    );
     expect(results.get("gitlab.repository.r-1.releases")!.summary).toContain(
       'holds 4 commits since "v2.3.0"'
     );
+    expect(results.get("gitlab.repository.r-1.tests")!.summary).toMatch(
+      /536 tests in 3 suites, 0 failed, .* lists 536 tests with their times/
+    );
+    // mobile-api's pipelines upload no JUnit file.
+    expect(results.get("gitlab.repository.r-2.tests")).toMatchObject({
+      status: "warn",
+    });
+    expect(results.get("gitlab.repository.r-2.tests")!.summary).toContain(
+      "published no test report"
+    );
+  });
+
+  it("clones each Repository, and warns without failing when the token may not", async () => {
+    const results = byId(await runner().run(targets));
+
+    const clone = results.get("gitlab.repository.r-1.clone")!;
+    expect(clone.status).toBe("pass");
+    expect(clone.summary).toMatch(
+      /Cloned 6 branches; develop has \d+ commits\./
+    );
+
+    const refused = byId(
+      await runner({
+        clones: new RepositoryClones({
+          baseUrl: urls.gitlab,
+          token: "a-token-without-read-repository",
+          dataDir,
+          mode: "simulated",
+        }),
+      }).run(targets)
+    ).get("gitlab.repository.r-1.clone")!;
+    expect(refused).toMatchObject({
+      status: "warn",
+      endpoint: "git fetch atlas/backend.git",
+    });
+    expect(refused.summary).toContain("The Insights stay empty");
+    expect(refused.hint).toContain("read_repository");
   });
 
   it("asks the model a question and offers it a tool", async () => {

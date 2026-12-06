@@ -165,4 +165,34 @@ for (const project of DEMO.projects) {
 }
 
 ok(await call("POST", "/refresh", {}), "Collecting data");
+
+// The Insights count people from the Authors in the cloned history. Sort
+// the ones nobody has: teamwise's own suggestions for Members and bots, and
+// the one person in the simulated history who has left.
+const { authors } = ok(
+  await call("GET", "/insights/authors"),
+  "Listing Authors"
+);
+const sortings = authors
+  .filter((author) => author.standing === "unsorted")
+  .flatMap((author) =>
+    author.email === "tariq.aziz@example.invalid"
+      ? [{ email: author.email, standing: "left" }]
+      : author.suggestion
+        ? [
+            {
+              email: author.email,
+              standing: author.suggestion.standing,
+              memberId: author.suggestion.memberId,
+            },
+          ]
+        : []
+  );
+if (sortings.length > 0) {
+  ok(
+    await call("PUT", "/insights/authors", { authors: sortings }),
+    "Sorting Authors"
+  );
+  console.log(`Sorted ${sortings.length} Authors.`);
+}
 console.log(`Done. Open http://localhost:${process.env.VITE_PORT || "5180"}`);

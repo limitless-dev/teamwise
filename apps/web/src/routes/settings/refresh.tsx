@@ -157,15 +157,52 @@ function SettingsForm({ settings }: { settings: Settings }) {
                 label: "Stale Merge Request",
                 description:
                   "An open Merge Request with no activity for this many days.",
+                unit: "days",
               },
               {
                 name: "stalledIssueDays",
                 label: "Stalled sprint issue",
                 description:
                   "A sprint issue whose status has not changed for this many days.",
+                unit: "days",
+              },
+              {
+                name: "codeWindowDays",
+                label: "History read for the Insights",
+                description:
+                  "How far back the changes to the code are read. Takes effect at the next refresh.",
+                unit: "days",
+              },
+              {
+                name: "hotspotChanges",
+                label: "Hotspot",
+                description:
+                  "A file changed at least this many times in that history.",
+                unit: "changes",
+              },
+              {
+                name: "markerCount",
+                label: "File full of notes",
+                description:
+                  "A file holding at least this many TODO and FIXME notes.",
+                unit: "notes",
+              },
+              {
+                name: "ownerSharePercent",
+                label: "Single owner of an Area",
+                description:
+                  "One person holds at least this much of what those still here know of it...",
+                unit: "%",
+              },
+              {
+                name: "secondSharePercent",
+                label: "A meaningful share",
+                description:
+                  "...and nobody else holds this much. Less than this of an Area is not Knowledge of it.",
+                unit: "%",
               },
             ] as const
-          ).map(({ name, label, description }) => {
+          ).map(({ name, label, description, unit }) => {
             const id = `threshold-${name}`;
             const error = errors.thresholds?.[name]?.message;
             return (
@@ -190,7 +227,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
                     aria-invalid={Boolean(error)}
                     {...form.register(`thresholds.${name}`, number)}
                   />
-                  <span className="text-muted-foreground text-sm">days</span>
+                  <span className="text-muted-foreground text-sm">{unit}</span>
                 </div>
               </div>
             );

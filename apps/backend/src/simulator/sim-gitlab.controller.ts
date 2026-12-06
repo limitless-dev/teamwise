@@ -2,24 +2,33 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpException,
   HttpStatus,
   Param,
   Post,
   Query,
+  Req,
   UseGuards,
 } from "@nestjs/common";
+import type { FastifyRequest } from "fastify";
 
 import {
+  SIM_DIRECTORY,
   SIM_GITLAB,
   SIM_GITLAB_PROJECTS,
+  SIM_GITLAB_USERS,
   SIM_ME,
   simBranchOnlyCommit,
   simCommit,
+  simNote,
+  simTestCases,
   type SimGitlabProject,
   type SimMergeRequest,
+  type SimPerson,
 } from "./fixtures/world";
+import { simAvatarPng } from "./sim-avatar";
 import { SimTokenGuard } from "./sim-token.guard";
 
 const notFound = (what: string) =>
@@ -89,6 +98,29 @@ const DAY_MS = 86_400_000;
  * A branch's pipelines, newest first. Only develop has a history, with one
  * older pipeline per earlier coverage figure.
  */
+/** The suites a pipeline's JUnit reports came to. Only develop has tests. */
+function testSuitesFor(project: SimGitlabProject, ref: string, age: number) {
+  const suites = ref === "develop" ? project.testSuites : [];
+  return suites.map((suite) => {
+    const cases = simTestCases(suite, age);
+    const count = (status: string) =>
+      cases.filter((test) => test.status === status).length;
+    return {
+      name: suite.name,
+      total_time:
+        Math.round(
+          cases.reduce((sum, test) => sum + test.execution_time, 0) * 1000
+        ) / 1000,
+      total_count: cases.length,
+      success_count: count("success"),
+      failed_count: count("failed"),
+      skipped_count: count("skipped"),
+      error_count: 0,
+      test_cases: cases,
+    };
+  });
+}
+
 function pipelinesFor(project: SimGitlabProject, ref: string) {
   const latest = project.pipelines[ref];
   if (!latest) return [];
@@ -116,6 +148,15 @@ function pipelinesFor(project: SimGitlabProject, ref: string) {
       created_at: when,
       updated_at: when,
       coverage,
+      // What the tests took, plus building and waiting for a runner.
+      duration: Math.round(
+        testSuitesFor(project, ref, age).reduce(
+          (sum, suite) => sum + suite.total_time,
+          0
+        ) + 95
+      ),
+      /** Not part of GitLab's answer: how many pipelines back this one is. */
+      age,
     };
   };
   const older = history
@@ -146,6 +187,18 @@ function refCommits(project: SimGitlabProject, ref: string) {
   return branchCommits(project, ref);
 }
 
+/** The files a Merge Request changes; one without fixture diffs changes one. */
+function changedFiles(mergeRequest: SimMergeRequest) {
+  return (
+    SIM_GITLAB.diffs[mergeRequest.id] ?? [
+      {
+        path: "src/index.ts",
+        diff: `@@ -1,3 +1,4 @@\n+// ${mergeRequest.title}\n export * from "./app";\n`,
+      },
+    ]
+  );
+}
+
 function findMergeRequest(projectRef: string, iid: string) {
   const project = findProject(projectRef);
   const mergeRequest = SIM_GITLAB.mergeRequests.find(
@@ -156,7 +209,12 @@ function findMergeRequest(projectRef: string, iid: string) {
 }
 
 function toMergeRequest(mr: SimMergeRequest, single = false) {
-  const { approvedBy: _approvedBy, pipelineStatus, ...rest } = mr;
+  const {
+    approvedBy: _approvedBy,
+    approvalsRequired: _approvalsRequired,
+    pipelineStatus,
+    ...rest
+  } = mr;
   return single
     ? {
         ...rest,
@@ -170,10 +228,14 @@ function toMergeRequest(mr: SimMergeRequest, single = false) {
 
 function toApprovals(mr: SimMergeRequest) {
   return {
-    approved: mr.approvedBy.length > 0,
-    approvals_left: mr.approvedBy.length > 0 ? 0 : 1,
+    approved: mr.approvedBy.length >= mr.approvalsRequired,
+    approvals_left: Math.max(0, mr.approvalsRequired - mr.approvedBy.length),
     approved_by: mr.approvedBy.map((username) => ({
-      user: { id: SIM_ME.gitlab.id, username, name: username },
+      user: SIM_GITLAB_USERS.find((user) => user.username === username) ?? {
+        id: 0,
+        username,
+        name: username,
+      },
     })),
   };
 }
@@ -201,6 +263,38 @@ function toVulnerabilityNode(
   };
 }
 
+/** Where this simulated GitLab is being reached, as it would put in a link. */
+const gitlabBase = (request: FastifyRequest) =>
+  `${request.protocol}://${request.headers.host}/sim/gitlab`;
+
+type SimGitlabAccount = SimPerson & {
+  gitlab: NonNullable<SimPerson["gitlab"]>;
+};
+
+const gitlabAccounts = () =>
+  SIM_DIRECTORY.filter(
+    (person): person is SimGitlabAccount => person.gitlab !== null
+  );
+
+/** A user as /users lists it for someone who is not an administrator. */
+function toGitlabUser(person: SimGitlabAccount, base: string) {
+  const { id, username, name, avatar, state } = person.gitlab;
+  return {
+    id,
+    username,
+    name: name ?? person.name,
+    state,
+    locked: false,
+    avatar_url:
+      avatar === "own"
+        ? `${base}/uploads/-/system/user/avatar/${id}/avatar.png`
+        : avatar === "gravatar"
+          ? `https://secure.gravatar.com/avatar/${id}f0e1d2c3b4a5?s=80&d=identicon`
+          : null,
+    web_url: `https://gitlab.example.invalid/${username}`,
+  };
+}
+
 /** Simulated self-managed GitLab: REST v4 and the one GraphQL query teamwise sends. */
 @Controller("sim/gitlab/api")
 @UseGuards(new SimTokenGuard("gitlab"))
@@ -211,13 +305,41 @@ export class SimGitlabController {
   }
 
   @Get("v4/user")
-  user() {
-    return {
-      ...SIM_ME.gitlab,
-      state: "active",
-      avatar_url: "https://gitlab.example.invalid/uploads/lead.png",
-      web_url: `https://gitlab.example.invalid/${SIM_ME.gitlab.username}`,
-    };
+  user(@Req() request: FastifyRequest) {
+    const me = gitlabAccounts().find(
+      (person) => person.gitlab.id === SIM_ME.gitlab.id
+    )!;
+    return toGitlabUser(me, gitlabBase(request));
+  }
+
+  /** `username` finds one person exactly; `search` matches names and usernames. */
+  @Get("v4/users")
+  users(
+    @Req() request: FastifyRequest,
+    @Query("search") search?: string,
+    @Query("username") username?: string,
+    @Query("active") active?: string,
+    @Query("humans") humans?: string,
+    @Query("per_page") perPage?: string
+  ) {
+    const term = search?.trim().toLowerCase();
+    return gitlabAccounts()
+      .filter(
+        ({ gitlab }) =>
+          username === undefined ||
+          gitlab.username.toLowerCase() === username.toLowerCase()
+      )
+      .filter(
+        (person) =>
+          !term ||
+          [person.gitlab.username, person.gitlab.name ?? person.name].some(
+            (text) => text.toLowerCase().includes(term)
+          )
+      )
+      .filter(({ gitlab }) => active !== "true" || gitlab.state === "active")
+      .filter(({ gitlab }) => humans !== "true" || !gitlab.bot)
+      .slice(0, toInt(perPage, 20))
+      .map((person) => toGitlabUser(person, gitlabBase(request)));
   }
 
   @Get("v4/todos")
@@ -289,14 +411,16 @@ export class SimGitlabController {
   }
 
   @Get("v4/projects/:id/merge_requests/:iid/diffs")
-  mergeRequestDiffs(@Param("id") id: string, @Param("iid") iid: string) {
+  mergeRequestDiffs(
+    @Param("id") id: string,
+    @Param("iid") iid: string,
+    @Query("per_page") perPage?: string,
+    @Query("page") page?: string
+  ) {
     const mergeRequest = findMergeRequest(id, iid);
-    const files = SIM_GITLAB.diffs[mergeRequest.id] ?? [
-      {
-        path: "src/index.ts",
-        diff: `@@ -1,3 +1,4 @@\n+// ${mergeRequest.title}\n export * from "./app";\n`,
-      },
-    ];
+    const size = toInt(perPage, 20);
+    const start = (toInt(page, 1) - 1) * size;
+    const files = changedFiles(mergeRequest).slice(start, start + size);
     return files.map((file) => ({
       old_path: file.path,
       new_path: file.path,
@@ -309,9 +433,53 @@ export class SimGitlabController {
     }));
   }
 
+  /**
+   * A file at a ref. The simulator keeps no file tree: a file some Merge
+   * Request of the Repository changes reads as the lines its diff leaves.
+   */
+  @Get("v4/projects/:id/repository/files/:path")
+  file(
+    @Param("id") id: string,
+    @Param("path") path: string,
+    @Query("ref") ref?: string
+  ) {
+    const project = findProject(id);
+    const changed = SIM_GITLAB.mergeRequests
+      .filter((mr) => mr.project_id === project.id)
+      .flatMap((mr) => changedFiles(mr))
+      .find((file) => file.path === path);
+    if (!changed || !ref) throw notFound("File");
+    const content = changed.diff
+      .split("\n")
+      .filter((line) => !line.startsWith("@@") && !line.startsWith("-"))
+      .map((line) => line.slice(1))
+      .join("\n");
+    return {
+      file_name: path.split("/").at(-1),
+      file_path: path,
+      size: Buffer.byteLength(content),
+      encoding: "base64",
+      ref,
+      content: Buffer.from(content).toString("base64"),
+    };
+  }
+
   @Get("v4/projects/:id/merge_requests/:iid/approvals")
   approvals(@Param("id") id: string, @Param("iid") iid: string) {
     return toApprovals(findMergeRequest(id, iid));
+  }
+
+  @Get("v4/projects/:id/merge_requests/:iid/discussions")
+  discussions(
+    @Param("id") id: string,
+    @Param("iid") iid: string,
+    @Query("per_page") perPage?: string
+  ) {
+    const mergeRequest = findMergeRequest(id, iid);
+    return (SIM_GITLAB.discussions[mergeRequest.id] ?? []).slice(
+      0,
+      toInt(perPage, 20)
+    );
   }
 
   @Post("v4/projects/:id/merge_requests/:iid/approve")
@@ -345,14 +513,11 @@ export class SimGitlabController {
         HttpStatus.BAD_REQUEST
       );
     }
+    const posted = simNote(SIM_ME.gitlab, 0, body.body);
+    (SIM_GITLAB.discussions[mergeRequest.id] ??= []).push(posted);
     mergeRequest.user_notes_count += 1;
-    mergeRequest.updated_at = new Date().toISOString();
-    return {
-      id: 90_000 + mergeRequest.user_notes_count,
-      body: body.body,
-      author: SIM_ME.gitlab,
-      created_at: mergeRequest.updated_at,
-    };
+    mergeRequest.updated_at = posted.notes[0]!.created_at;
+    return posted.notes[0];
   }
 
   @Get("v4/projects")
@@ -428,7 +593,10 @@ export class SimGitlabController {
       refs
         .flatMap((name) => pipelinesFor(project, name))
         // The list endpoint does not include coverage; only the single one does.
-        .map(({ coverage: _coverage, ...pipeline }) => pipeline)
+        .map(
+          ({ coverage: _coverage, duration: _duration, age: _age, ...rest }) =>
+            rest
+        )
         .slice(0, toInt(perPage, 20))
     );
   }
@@ -440,7 +608,66 @@ export class SimGitlabController {
       .flatMap((ref) => pipelinesFor(project, ref))
       .find((candidate) => candidate.id === Number(pipelineId));
     if (!pipeline) throw notFound("Pipeline");
-    return pipeline;
+    const { age: _age, ...rest } = pipeline;
+    return rest;
+  }
+
+  @Get("v4/projects/:id/pipelines/:pipelineId/test_report_summary")
+  testReportSummary(
+    @Param("id") id: string,
+    @Param("pipelineId") pipelineId: string
+  ) {
+    const suites = this.findTestSuites(id, pipelineId);
+    const sum = (pick: (suite: (typeof suites)[number]) => number) =>
+      suites.reduce((total, suite) => total + pick(suite), 0);
+    return {
+      total: {
+        time: sum((suite) => suite.total_time),
+        count: sum((suite) => suite.total_count),
+        success: sum((suite) => suite.success_count),
+        failed: sum((suite) => suite.failed_count),
+        skipped: sum((suite) => suite.skipped_count),
+        error: 0,
+        suite_error: null,
+      },
+      test_suites: suites.map(({ test_cases: _cases, ...suite }) => ({
+        ...suite,
+        build_ids: [],
+        suite_error: null,
+      })),
+    };
+  }
+
+  @Get("v4/projects/:id/pipelines/:pipelineId/test_report")
+  testReport(@Param("id") id: string, @Param("pipelineId") pipelineId: string) {
+    const suites = this.findTestSuites(id, pipelineId);
+    const sum = (pick: (suite: (typeof suites)[number]) => number) =>
+      suites.reduce((total, suite) => total + pick(suite), 0);
+    return {
+      total_time: sum((suite) => suite.total_time),
+      total_count: sum((suite) => suite.total_count),
+      success_count: sum((suite) => suite.success_count),
+      failed_count: sum((suite) => suite.failed_count),
+      skipped_count: sum((suite) => suite.skipped_count),
+      error_count: 0,
+      test_suites: suites.map((suite) => ({
+        ...suite,
+        test_cases: suite.test_cases.map((test) => ({
+          ...test,
+          system_output: test.status === "failed" ? "AssertionError" : null,
+          stack_trace: null,
+        })),
+      })),
+    };
+  }
+
+  private findTestSuites(id: string, pipelineId: string) {
+    const project = findProject(id);
+    const pipeline = Object.keys(project.pipelines)
+      .flatMap((ref) => pipelinesFor(project, ref))
+      .find((candidate) => candidate.id === Number(pipelineId));
+    if (!pipeline) throw notFound("Pipeline");
+    return testSuitesFor(project, pipeline.ref, pipeline.age);
   }
 
   @Get("v4/projects/:id/repository/tags")
@@ -515,5 +742,22 @@ export class SimGitlabController {
         },
       },
     };
+  }
+}
+
+/**
+ * Uploaded avatars live outside /api. GitLab serves them to anyone who has
+ * the address, so no token is asked for.
+ */
+@Controller("sim/gitlab/uploads")
+export class SimGitlabUploadsController {
+  @Get("-/system/user/avatar/:id/avatar.png")
+  @Header("Content-Type", "image/png")
+  avatar(@Param("id") id: string) {
+    const owner = gitlabAccounts().find(
+      (person) => String(person.gitlab.id) === id
+    );
+    if (owner?.gitlab.avatar !== "own") throw notFound("Avatar");
+    return simAvatarPng(owner.name);
   }
 }

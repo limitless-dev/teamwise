@@ -41,10 +41,13 @@ export class SnapshotStore {
     if (row?.value === mode) return false;
     await this.prisma.$transaction([
       this.prisma.snapshot.deleteMany(),
-      this.prisma.coveragePoint.deleteMany(),
+      this.prisma.pipelineRun.deleteMany(),
       this.prisma.aiNote.deleteMany(),
       this.prisma.actionLog.deleteMany(),
       this.prisma.attentionDismissal.deleteMany(),
+      // Authors and Findings come from the history that was read.
+      this.prisma.author.deleteMany(),
+      this.prisma.findingState.deleteMany(),
       this.prisma.appSetting.upsert({
         where: { key: MODE_KEY },
         create: { key: MODE_KEY, value: mode },

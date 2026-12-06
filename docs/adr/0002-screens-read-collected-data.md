@@ -12,6 +12,10 @@ Background collectors read Jira and GitLab on a schedule, one collector per kind
 
 Two things do call the systems directly, because they must be current: the dialog that opens before a write action, and the connection check.
 
+Two more do, because there is nothing to collect ahead of time: the lists a Settings form offers to pick from (Repositories, branches, boards, people), and people's avatars, which are read once when first shown and then kept in memory.
+
+One more does, because collecting it would cost more than it is worth: the comments on a Merge Request. The list carries only how many there are, which GitLab gives for free. The comments themselves are read when the lead opens them, one Merge Request at a time; collecting them would add a read for every open Merge Request to every refresh, to show the few conversations that get opened.
+
 ## Alternatives rejected
 
 - **Read on every page view, with a short cache.** Simpler, and nothing to schedule. Rejected because the slowest screen would take as long as its slowest call, a system that is down would blank the screen, and there would be nowhere to keep a coverage history.

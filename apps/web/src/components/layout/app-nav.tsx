@@ -1,25 +1,6 @@
-import { Fragment, type ComponentType } from "react";
+import { Fragment } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  ActivityIcon,
-  BellRingIcon,
-  CalendarRangeIcon,
-  FolderKanbanIcon,
-  GitMergeIcon,
-  GitPullRequestIcon,
-  KanbanIcon,
-  ListChecksIcon,
-  MenuIcon,
-  MessageCircleQuestionIcon,
-  PanelLeftCloseIcon,
-  PlugZapIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
-  TagIcon,
-  TimerResetIcon,
-  UsersIcon,
-  XIcon,
-} from "lucide-react";
+import { MenuIcon, PanelLeftCloseIcon, XIcon } from "lucide-react";
 
 import {
   Avatar,
@@ -40,113 +21,20 @@ import {
   useNavShell,
 } from "@teamwise/ui";
 
+import { avatarSources } from "@/lib/avatars";
 import { useAiStatus } from "@/hooks/api/use-ai";
 import { useIdentity } from "@/hooks/api/use-app-info";
 import { useLatestConnectionCheck } from "@/hooks/api/use-connection-check";
 import { useAttention } from "@/hooks/api/use-dashboards";
 import { ModeBadge } from "@/components/layout/mode-badge";
+import {
+  ASK,
+  isCurrent,
+  SECTIONS,
+  type Destination,
+  type NavItem,
+} from "@/components/layout/navigation";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-
-type Destination =
-  | "/"
-  | "/environments"
-  | "/sprints"
-  | "/merge-requests"
-  | "/releases"
-  | "/timeline"
-  | "/quality"
-  | "/ask"
-  | "/activity"
-  | "/connection-check"
-  | "/setup"
-  | "/settings/projects"
-  | "/settings/members"
-  | "/settings/refresh"
-  | "/settings/ai";
-
-type NavItem = {
-  to: Destination;
-  title: string;
-  icon: ComponentType<{ "aria-hidden"?: boolean }>;
-  /** Also current on pages below this one. */
-  matchPrefix?: boolean;
-};
-
-/**
- * The header names the three areas of teamwise; the drawer lists the pages
- * of the area you are in.
- */
-type Section = {
-  id: "dashboards" | "system" | "settings";
-  title: string;
-  items: Array<NavItem>;
-};
-
-const ASK: NavItem = {
-  to: "/ask",
-  title: "Ask",
-  icon: MessageCircleQuestionIcon,
-};
-
-const SECTIONS: Array<Section> = [
-  {
-    id: "dashboards",
-    title: "Dashboards",
-    items: [
-      { to: "/", title: "Needs my attention", icon: BellRingIcon },
-      { to: "/sprints", title: "Sprints and workload", icon: KanbanIcon },
-      {
-        to: "/merge-requests",
-        title: "Merge Requests",
-        icon: GitPullRequestIcon,
-      },
-      { to: "/environments", title: "Environments", icon: GitMergeIcon },
-      { to: "/releases", title: "Releases", icon: TagIcon },
-      { to: "/timeline", title: "Timeline", icon: CalendarRangeIcon },
-      {
-        to: "/quality",
-        title: "Coverage and vulnerabilities",
-        icon: ShieldCheckIcon,
-      },
-    ],
-  },
-  {
-    id: "system",
-    // Not "Teamwise": the tab sits beside the name and would read as it twice.
-    title: "System",
-    items: [
-      {
-        to: "/connection-check",
-        title: "Connection check",
-        icon: PlugZapIcon,
-      },
-      { to: "/activity", title: "Activity", icon: ActivityIcon },
-    ],
-  },
-  {
-    id: "settings",
-    title: "Settings",
-    items: [
-      { to: "/setup", title: "Setup", icon: ListChecksIcon },
-      {
-        to: "/settings/projects",
-        title: "Projects",
-        icon: FolderKanbanIcon,
-        matchPrefix: true,
-      },
-      { to: "/settings/members", title: "Members", icon: UsersIcon },
-      {
-        to: "/settings/refresh",
-        title: "Refresh and thresholds",
-        icon: TimerResetIcon,
-      },
-      { to: "/settings/ai", title: "AI", icon: SparklesIcon },
-    ],
-  },
-];
-
-const isCurrent = (pathname: string, item: NavItem) =>
-  item.matchPrefix ? pathname.startsWith(item.to) : pathname === item.to;
 
 /** The areas as they stand now: Ask joins the dashboards once AI is set up. */
 function useSections() {
@@ -169,7 +57,7 @@ function useBadges(): Partial<Record<Destination, number>> {
   const { data: report } = useLatestConnectionCheck();
   const { data: attention } = useAttention();
   return {
-    "/": attention?.counts.personal,
+    "/": attention?.counts.first,
     "/connection-check": report?.totals.fail,
   };
 }
@@ -214,7 +102,15 @@ function SignedInAs() {
     <div className="flex items-center gap-2 ps-4 text-sm leading-tight max-sm:hidden">
       {identity ? (
         <>
-          <Avatar name={identity.displayName} size="sm" />
+          <Avatar
+            name={identity.displayName}
+            src={avatarSources({
+              gitlab:
+                data?.gitlab.status === "ok" ? data.gitlab.username : null,
+              jira: data?.jira.status === "ok" ? data.jira.username : null,
+            })}
+            size="sm"
+          />
           <div className="min-w-0">
             <div className="text-muted-foreground text-xs">Signed in as</div>
             <div className="max-w-48 truncate font-medium">

@@ -6,12 +6,20 @@ import type {
   IntegrationMode,
 } from "@teamwise/contracts";
 
+import { pickCustomFields } from "../../collect/jira-fields";
+import type { RepositoryClones } from "../../integrations/git/repository-clones";
 import type { GitlabClient } from "../../integrations/gitlab/gitlab.client";
+import type { GitlabProject } from "../../integrations/gitlab/gitlab.schemas";
 import { readVulnerabilities } from "../../integrations/gitlab/vulnerability-reader";
 import { IntegrationError } from "../../integrations/http/integration-error";
 import type { IntegrationResponse } from "../../integrations/http/integration-http";
 import type { JiraClient } from "../../integrations/jira/jira.client";
+import {
+  JIRA_WORK_FIELDS,
+  jiraAvatarUrl,
+} from "../../integrations/jira/jira.schemas";
 import type { LlmClient } from "../../integrations/llm/llm.client";
+import { ASSUMED_WINDOW_TOKENS, reportedWindow } from "../ai/context-window";
 import { hintFor } from "./check-hints";
 
 type Subject = NonNullable<ConnectionCheckResult["subject"]>;
@@ -40,14 +48,28 @@ export type CheckTargets = {
   }>;
 };
 
+/** A Jira Source or Repository that Jira or GitLab answered for. */
+export type ConfirmedTarget =
+  | { type: "jiraSource"; id: string; name: string }
+  | { type: "repository"; id: string; project: GitlabProject };
+
 export type CheckRunnerDeps = {
   mode: IntegrationMode;
   jira: JiraClient;
   gitlab: GitlabClient;
+  /** Teamwise's own clones of the Repositories (ADR 0003). */
+  clones: RepositoryClones;
   llm: LlmClient;
   llmDefaultModel: string | null;
+  /** The QA field the .env names, when it names one. */
+  jiraQaField?: string | null;
   /** Each resolves when the store answers and rejects when it does not. */
   probes: { database: () => Promise<void>; redis: () => Promise<void> };
+  /**
+   * Told of each Jira Source and Repository the moment it is read, so one
+   * saved while it could not be confirmed stops being "not confirmed".
+   */
+  onConfirmed: (target: ConfirmedTarget) => void;
 };
 
 /** What a check found when the call itself worked. */
@@ -56,9 +78,61 @@ type Outcome = {
   summary: string;
   detail?: string | null;
   hint?: string | null;
-  /** The response this is based on; supplies endpoint and HTTP status. */
-  from?: Pick<IntegrationResponse<unknown>, "endpoint" | "httpStatus">;
+  /** The response (or refusal) this is based on. */
+  from?: { endpoint: string | null; httpStatus: number | null };
 };
+
+const AVATARS_NEEDED_FOR =
+  "Showing people's faces instead of their initials. Nothing else depends on it.";
+
+/**
+ * Reads the token owner's own avatar. Avatars are a nicety, so whatever goes
+ * wrong is a warning that says initials are shown, never a failure.
+ */
+async function avatarOutcome(
+  client: Pick<JiraClient | GitlabClient, "avatarPath" | "readAvatar">,
+  system: "Jira" | "GitLab",
+  baseUrlName: string,
+  url: string | null
+): Promise<Outcome> {
+  const fallback = "Initials are shown instead.";
+  if (!url) {
+    return {
+      summary: `${system} has no avatar of your own to try this on. ${fallback}`,
+    };
+  }
+  const path = client.avatarPath(url);
+  if (!path) {
+    let host = "another address";
+    try {
+      host = new URL(url).host;
+    } catch {
+      // Not an address at all; the wording above already fits.
+    }
+    return {
+      status: "warn",
+      summary: `${system} keeps your avatar at ${host}, which teamwise does not read. ${fallback}`,
+      hint: `Teamwise reads avatars only from the ${baseUrlName} address, so the token is never sent anywhere else. If ${host} is the same ${system} under another name, set ${baseUrlName} to that address.`,
+    };
+  }
+  try {
+    const response = await client.readAvatar(path);
+    const { contentType, bytes } = response.data;
+    return {
+      summary: `Your avatar is readable (${contentType}, ${Math.max(1, Math.round(bytes.byteLength / 1024))} KB).`,
+      from: response,
+    };
+  } catch (error) {
+    if (!(error instanceof IntegrationError)) throw error;
+    return {
+      status: "warn",
+      summary: `${error.message} ${fallback}`,
+      detail: error.detail,
+      hint: `${system} gave an address for your avatar but did not hand the avatar over to the token. Keep this row: the details say what it answered.`,
+      from: { endpoint: error.endpoint, httpStatus: error.httpStatus },
+    };
+  }
+}
 
 type Check = {
   id: string;
@@ -211,11 +285,15 @@ export class ConnectionCheckRunner {
   // ── Jira ──────────────────────────────────────────────────────────────────
 
   private jiraChecks(targets: CheckTargets): Check[] {
-    const { jira } = this.deps;
+    const { jira, onConfirmed } = this.deps;
     const AUTH = "jira.auth";
     const SEARCH = "jira.search";
     // Filled in by the sign-in check and read by the ones that follow it.
-    let me: { username: string; key: string | null } | null = null;
+    let me: {
+      username: string;
+      key: string | null;
+      avatarUrl: string | null;
+    } | null = null;
     // An issue to try per-issue reads on, when the search finds one.
     let sampleIssue: string | null = null;
 
@@ -227,7 +305,11 @@ export class ConnectionCheckRunner {
         neededFor: "Everything read from Jira, and knowing which user is you.",
         run: async () => {
           const response = await jira.myself();
-          me = { username: response.data.name, key: response.data.key ?? null };
+          me = {
+            username: response.data.name,
+            key: response.data.key ?? null,
+            avatarUrl: jiraAvatarUrl(response.data),
+          };
           return {
             summary: `Signed in as ${response.data.displayName} (${response.data.name}).`,
             from: response,
@@ -248,6 +330,42 @@ export class ConnectionCheckRunner {
             from: response,
           };
         },
+      },
+      {
+        id: "jira.people",
+        system: "jira",
+        label: "Search people in Jira",
+        neededFor:
+          "Picking a Member from Jira instead of typing their username.",
+        requires: AUTH,
+        run: async () => {
+          const response = await jira.searchUsers({
+            query: me!.username,
+            maxResults: 10,
+          });
+          const found = response.data.some(
+            (user) => user.name.toLowerCase() === me!.username.toLowerCase()
+          );
+          return found
+            ? {
+                summary: "People search works: it finds you by your username.",
+                from: response,
+              }
+            : {
+                status: "warn",
+                summary: `People search answered with ${plural(response.data.length, "person", "people")}, and you are not among them.`,
+                hint: "Your Jira may not let you browse users, or may match differently. A Member can still be added by typing their username.",
+                from: response,
+              };
+        },
+      },
+      {
+        id: "jira.avatar",
+        system: "jira",
+        label: "Read an avatar from Jira",
+        neededFor: AVATARS_NEEDED_FOR,
+        requires: AUTH,
+        run: () => avatarOutcome(jira, "Jira", "JIRA_BASE_URL", me!.avatarUrl),
       },
       {
         id: SEARCH,
@@ -368,6 +486,83 @@ export class ConnectionCheckRunner {
         },
       },
       {
+        id: "jira.qa-field",
+        system: "jira",
+        label: "Find the QA field",
+        neededFor:
+          "Showing who tests each issue, and giving an issue its QA from teamwise.",
+        requires: AUTH,
+        run: async () => {
+          const response = await jira.listFields();
+          const wanted = this.deps.jiraQaField ?? null;
+          const { qa } = pickCustomFields(response.data, wanted);
+          if (!qa) {
+            return {
+              status: "warn",
+              summary: wanted
+                ? `Jira has no custom field named "${wanted}".`
+                : `None of Jira's ${plural(response.data.length, "field")} is a user field named QA, Tester or similar.`,
+              hint: "Issues will show their assignee only. If your Jira has such a field, put its name or ID in JIRA_QA_FIELD in the .env file.",
+              from: response,
+            };
+          }
+          return {
+            summary: `"${qa.name}" is ${qa.id}${qa.many ? ", and holds several people; teamwise shows and sets the first" : ""}.`,
+            from: response,
+          };
+        },
+      },
+      {
+        id: "jira.issue-structure",
+        system: "jira",
+        label: "Read an issue's Sub-tasks and links",
+        neededFor: "Showing a story's Sub-tasks and linked issues under it.",
+        requires: SEARCH,
+        run: async () => {
+          const subtasks = await jira.searchIssues({
+            jql: "issuetype in subTaskIssueTypes() ORDER BY updated DESC",
+            maxResults: 1,
+            fields: JIRA_WORK_FIELDS,
+          });
+          const subtask = subtasks.data.issues[0];
+          if (!subtask) {
+            return {
+              summary:
+                "Not confirmed: Jira shows you no Sub-task to try it on.",
+              from: subtasks,
+            };
+          }
+          const parentKey = subtask.fields.parent?.key;
+          if (!parentKey) {
+            return {
+              status: "warn",
+              summary: `${subtask.key} is a Sub-task, but Jira did not name its parent.`,
+              hint: 'Sub-tasks will show as issues of their own. Tell teamwise\'s developer what GET /rest/api/2/search answers for the field "parent".',
+              from: subtasks,
+            };
+          }
+          const parents = await jira.searchIssues({
+            jql: `key in (${parentKey})`,
+            maxResults: 1,
+            fields: JIRA_WORK_FIELDS,
+          });
+          const parent = parents.data.issues[0]?.fields;
+          const listed = (parent?.subtasks ?? []).some(
+            (child) => child.key === subtask.key
+          );
+          // Some Jira versions leave both lists empty in a search answer.
+          return {
+            status: listed && parent?.issuelinks ? "pass" : "warn",
+            summary: `${subtask.key} names its parent ${parentKey}; ${parentKey} ${listed ? `lists its ${plural(parent?.subtasks?.length ?? 0, "Sub-task")}` : "does not list its Sub-tasks"} and ${parent?.issuelinks ? plural(parent.issuelinks.length, "link") : "no field for its links"}.`,
+            hint:
+              listed && parent?.issuelinks
+                ? null
+                : "A sprint's Sub-tasks are still found through their parent. A Backlog's Sub-tasks, and linked issues, may not show.",
+            from: parents,
+          };
+        },
+      },
+      {
         id: "jira.issue-lookup",
         system: "jira",
         label: "Look issues up by key",
@@ -460,10 +655,53 @@ export class ConnectionCheckRunner {
           requires: AUTH,
           run: async () => {
             const project = await jira.getProject(source.externalId);
+            onConfirmed({
+              type: "jiraSource",
+              id: source.id,
+              name: project.data.name,
+            });
             const versions = await jira.listVersions(source.externalId);
             return {
               summary: `"${project.data.name}" is readable, with ${plural(versions.data.length, "version")}.`,
               from: versions,
+            };
+          },
+        });
+        checks.push({
+          id: `jira.source.${source.id}.create`,
+          system: "jira",
+          label: `Creating issues in ${source.externalId}`,
+          neededFor:
+            "Turning a Finding into a Jira issue from the Insights. Reading does not depend on it.",
+          subject,
+          requires: `jira.source.${source.id}`,
+          run: async () => {
+            const [may, project] = await Promise.all([
+              jira.mayCreateIssues(source.externalId),
+              jira.getProject(source.externalId),
+            ]);
+            const types = (project.data.issueTypes ?? [])
+              .filter((type) => !type.subtask)
+              .map((type) => type.name);
+            if (!may.data) {
+              return {
+                status: "warn",
+                summary: `You may not create issues in ${source.externalId}. Findings can still be read and accepted.`,
+                hint: "Ask a Jira administrator for the Create Issues permission in this project if you want teamwise to file issues for you.",
+                from: may,
+              };
+            }
+            if (types.length === 0) {
+              return {
+                status: "warn",
+                summary: `You may create issues in ${source.externalId}, but Jira listed no kinds of issue for it.`,
+                hint: "Teamwise reads the kinds from the project itself. Keep this row: this Jira version may list them elsewhere.",
+                from: project,
+              };
+            }
+            return {
+              summary: `You may create issues in ${source.externalId}: ${types.join(", ")}.`,
+              from: may,
             };
           },
         });
@@ -477,6 +715,11 @@ export class ConnectionCheckRunner {
           requires: AUTH,
           run: async () => {
             const board = await jira.getBoard(source.externalId);
+            onConfirmed({
+              type: "jiraSource",
+              id: source.id,
+              name: board.data.name,
+            });
             if (board.data.type !== "scrum") {
               return {
                 status: "warn",
@@ -559,6 +802,39 @@ export class ConnectionCheckRunner {
           };
         },
       });
+      checks.push({
+        id: `jira.source.${source.id}.backlog`,
+        system: "jira",
+        label: `${source.kind === "PROJECT" ? "Jira project" : "Jira board"} ${source.externalId}: Backlog`,
+        neededFor:
+          "Showing the Backlog under the sprints, and moving issues in and out of a sprint.",
+        subject: {
+          type: "jiraSource",
+          id: source.id,
+          name: source.name,
+          projectName: source.projectName,
+        },
+        requires: `jira.source.${source.id}`,
+        run: async () => {
+          const boards =
+            source.kind === "BOARD"
+              ? [(await jira.getBoard(source.externalId)).data]
+              : (await jira.listBoards({ projectKeyOrId: source.externalId }))
+                  .data.values;
+          const scrum = boards.find((board) => board.type === "scrum");
+          if (!scrum) {
+            return {
+              summary:
+                "No scrum board here, so there is no Backlog to read; the open issues are shown instead.",
+            };
+          }
+          const backlog = await jira.listBacklog(scrum.id, { maxResults: 1 });
+          return {
+            summary: `The Backlog of "${scrum.name}" holds ${plural(backlog.data.total, "issue")}.`,
+            from: backlog,
+          };
+        },
+      });
     }
     return checks;
   }
@@ -566,9 +842,10 @@ export class ConnectionCheckRunner {
   // ── GitLab ────────────────────────────────────────────────────────────────
 
   private gitlabChecks(targets: CheckTargets): Check[] {
-    const { gitlab } = this.deps;
+    const { gitlab, onConfirmed } = this.deps;
     const AUTH = "gitlab.auth";
     let username: string | null = null;
+    let avatarUrl: string | null = null;
 
     const checks: Check[] = [
       {
@@ -580,6 +857,7 @@ export class ConnectionCheckRunner {
         run: async () => {
           const response = await gitlab.currentUser();
           username = response.data.username;
+          avatarUrl = response.data.avatar_url ?? null;
           return {
             summary: `Signed in as ${response.data.name} (@${response.data.username}).`,
             from: response,
@@ -609,6 +887,43 @@ export class ConnectionCheckRunner {
             from: response,
           };
         },
+      },
+      {
+        id: "gitlab.people",
+        system: "gitlab",
+        label: "Search people in GitLab",
+        neededFor:
+          "Picking a Member from GitLab instead of typing their username.",
+        requires: AUTH,
+        run: async () => {
+          const response = await gitlab.searchUsers({
+            search: username!,
+            perPage: 10,
+          });
+          const found = response.data.some(
+            (user) => user.username.toLowerCase() === username!.toLowerCase()
+          );
+          return found
+            ? {
+                summary: "People search works: it finds you by your username.",
+                from: response,
+              }
+            : {
+                status: "warn",
+                summary: `People search answered with ${plural(response.data.length, "person", "people")}, and you are not among them.`,
+                hint: "An administrator may have limited who can list users. A Member can still be added by typing their username.",
+                from: response,
+              };
+        },
+      },
+      {
+        id: "gitlab.avatar",
+        system: "gitlab",
+        label: "Read an avatar from GitLab",
+        neededFor: AVATARS_NEEDED_FOR,
+        requires: AUTH,
+        run: () =>
+          avatarOutcome(gitlab, "GitLab", "GITLAB_BASE_URL", avatarUrl),
       },
       {
         id: "gitlab.todos",
@@ -725,10 +1040,74 @@ export class ConnectionCheckRunner {
         requires: AUTH,
         run: async () => {
           const response = await gitlab.getProject(ref);
+          onConfirmed({
+            type: "repository",
+            id: repository.id,
+            project: response.data,
+          });
           return {
             summary: `"${response.data.path_with_namespace}" is readable (default branch: ${response.data.default_branch ?? "none"}).`,
             from: response,
           };
+        },
+      });
+
+      checks.push({
+        ...common,
+        id: `${base}.clone`,
+        label: `Clone of ${repository.gitlabPath}`,
+        neededFor:
+          "The Insights: technical debt and everything else worked out from the history of the code. The dashboards do not depend on it.",
+        requires: PROJECT,
+        run: async () => {
+          // The Insights are an addition: without a clone the rest still
+          // works, so whatever goes wrong here is a warning.
+          try {
+            const clone = await this.deps.clones.sync(repository.gitlabPath);
+            const branches = (
+              await clone.read([
+                "for-each-ref",
+                "--format=%(refname:short)",
+                "refs/heads",
+              ])
+            )
+              .split("\n")
+              .filter(Boolean);
+            const commits = (await clone.branch(repository.coverageBranch))
+              ? Number(
+                  (
+                    await clone.read([
+                      "rev-list",
+                      "--count",
+                      repository.coverageBranch,
+                    ])
+                  ).trim()
+                )
+              : null;
+            return commits === null
+              ? {
+                  status: "warn",
+                  summary: `Cloned ${plural(branches.length, "branch", "branches")}, but ${repository.coverageBranch} is not among them, so its history is not read.`,
+                  hint: "The Insights read the history of the Repository's coverage branch. Set it to a branch that exists under Settings > Projects.",
+                }
+              : {
+                  summary: `Cloned ${plural(branches.length, "branch", "branches")}; ${repository.coverageBranch} has ${plural(commits, "commit")}.`,
+                };
+          } catch (error) {
+            if (!(error instanceof IntegrationError)) throw error;
+            return {
+              status: "warn",
+              summary: `${error.message} The Insights stay empty for this Repository.`,
+              detail: error.detail,
+              hint:
+                error.kind === "unauthorized" || error.kind === "forbidden"
+                  ? "Cloning needs the token's read_repository scope (or api), and at least the Reporter role in the Repository. Create a token that has it and put it in GITLAB_TOKEN."
+                  : error.kind === "unexpected_status"
+                    ? "Check that git is installed on this machine (git --version) and that GitLab allows cloning over HTTPS. Keep this row: the details say what git answered."
+                    : hintFor("gitlab", error.kind),
+              from: { endpoint: error.endpoint, httpStatus: null },
+            };
+          }
         },
       });
 
@@ -879,6 +1258,66 @@ export class ConnectionCheckRunner {
 
       checks.push({
         ...common,
+        id: `${base}.tests`,
+        label: `${repository.name}: test report on ${repository.coverageBranch}`,
+        neededFor:
+          "How many tests each Repository has, which failed, and how long they take.",
+        requires: PROJECT,
+        skipWhen: {
+          not_found:
+            "This GitLab has no test report for pipelines, or no pipeline to read one from.",
+        },
+        run: async () => {
+          const list = await gitlab.listPipelines(ref, {
+            ref: repository.coverageBranch,
+            perPage: 10,
+          });
+          const finished = list.data.find(
+            (pipeline) =>
+              pipeline.status === "success" || pipeline.status === "failed"
+          );
+          if (!finished) {
+            return {
+              status: "warn",
+              summary: `No pipeline has finished on "${repository.coverageBranch}" among the latest ${list.data.length}.`,
+              from: list,
+            };
+          }
+          const summary = await gitlab.getPipelineTestReportSummary(
+            ref,
+            finished.id
+          );
+          const total = summary.data.total;
+          const count = total?.count ?? 0;
+          if (count === 0) {
+            return {
+              status: "warn",
+              summary: `Pipeline ${finished.id} published no test report.`,
+              hint: "GitLab only knows a pipeline's tests when a CI job uploads a JUnit file under `artifacts:reports:junit`. Until one does, this Repository shows no tests; coverage is unaffected.",
+              from: summary,
+            };
+          }
+          // The list of tests comes from the full report; read it once to
+          // know it answers and how large it is.
+          const report = await gitlab.getPipelineTestReport(ref, finished.id);
+          const listed = (report.data.test_suites ?? []).reduce(
+            (sum, suite) => sum + (suite.test_cases?.length ?? 0),
+            0
+          );
+          const timed = (report.data.test_suites ?? []).some((suite) =>
+            (suite.test_cases ?? []).some(
+              (test) => (test.execution_time ?? 0) > 0
+            )
+          );
+          return {
+            summary: `Pipeline ${finished.id}: ${plural(count, "test")} in ${plural(summary.data.test_suites?.length ?? 0, "suite")}, ${total?.failed ?? 0} failed, ${Math.round(total?.time ?? 0)} s of test time. The full report lists ${plural(listed, "test")}${timed ? " with their times" : ", without times"}.`,
+            from: report,
+          };
+        },
+      });
+
+      checks.push({
+        ...common,
         id: `${base}.releases`,
         label: `${repository.name}: tags`,
         neededFor: "Releases.",
@@ -947,7 +1386,7 @@ export class ConnectionCheckRunner {
         id: `${base}.merge-requests`,
         label: `${repository.name}: Merge Requests`,
         neededFor:
-          "The Merge Request list, stale ones, promotions on the timeline and AI summaries.",
+          "The Merge Request list with the status of each open one, stale ones, their comments, promotions on the timeline and AI summaries.",
         requires: PROJECT,
         run: async () => {
           const open = await gitlab.listProjectMergeRequests(ref, {
@@ -971,8 +1410,44 @@ export class ConnectionCheckRunner {
             ref,
             sample.iid
           );
+          // The list carries no pipeline; the status of an open one needs it.
+          const single = await gitlab.getMergeRequest(ref, sample.iid);
+          const pipeline = single.data.head_pipeline?.status;
+          const discussions = await gitlab.listMergeRequestDiscussions(
+            ref,
+            sample.iid,
+            { perPage: 20 }
+          );
+          const comments = discussions.data
+            .flatMap((discussion) => discussion.notes)
+            .filter((note) => !note.system).length;
+          // An AI review also reads the most-changed files whole.
+          const changed = diffs.data.find(
+            (file) => !file.deleted_file && file.new_path
+          );
+          let whole: string | null = null;
+          if (changed?.new_path && single.data.sha) {
+            try {
+              const file = await gitlab.getFile(
+                ref,
+                changed.new_path,
+                single.data.sha
+              );
+              whole = `${changed.new_path} was read whole (${plural(file.data.content.split("\n").length, "line")}).`;
+            } catch (error) {
+              if (!(error instanceof IntegrationError)) throw error;
+              return {
+                status: "warn",
+                summary: `${summary}. !${sample.iid} was read, but not the file ${changed.new_path} as a whole: ${error.message}`,
+                detail: error.detail,
+                hint: "AI reviews still work from the changed lines; they cannot show the model what surrounds a change. The token may lack read_repository.",
+                from: diffs,
+              };
+            }
+          }
           return {
-            summary: `${summary}. !${sample.iid} was read in full: its changed files and its ${plural(approvals.data.approved_by?.length ?? 0, "approval")}.`,
+            detail: whole,
+            summary: `${summary}. !${sample.iid} was read in full: its changed files, its ${plural(approvals.data.approved_by?.length ?? 0, "approval")}, ${pipeline ? `its latest pipeline (${pipeline})` : "that it has no pipeline"} and ${discussions.data.length === 20 ? "its first 20 comment threads" : plural(comments, "comment")}.${single.data.sha ? "" : " GitLab did not name its latest commit, so an AI summary cannot tell when the changes have moved on."}`,
             from: diffs,
           };
         },
@@ -1020,8 +1495,15 @@ export class ConnectionCheckRunner {
             };
           }
           model = llmDefaultModel ?? ids[0]!;
+          const chosen = response.data.data.find(({ id }) => id === model);
+          const window = chosen ? reportedWindow(chosen) : null;
           return {
             summary: `${plural(ids.length, "model")} available: ${shown}.`,
+            // A Merge Request review is sized to this.
+            detail:
+              window !== null
+                ? `The gateway says ${model} reads ${window.toLocaleString("en-US")} tokens at once; a Merge Request review is sized to that.`
+                : `The gateway does not say how much ${model} reads at once. A Merge Request review assumes LLM_CONTEXT_TOKENS from .env, or ${ASSUMED_WINDOW_TOKENS.toLocaleString("en-US")} tokens when that is blank, and lowers it when the gateway refuses a request as too long.`,
             from: response,
           };
         },

@@ -35,9 +35,13 @@ const PEOPLE = {
   lina: { jira: "lina.qa", gitlabId: 13, name: "Lina Park" },
 } as const;
 
+/** Jira's own unchanging name for a user, which is not the username. */
+export const simJiraKey = (username: string) =>
+  username === SIM_ME.jira.name ? SIM_ME.jira.key : `JIRAUSER-${username}`;
+
 const jiraRef = (username: string, displayName: string) => ({
   name: username,
-  key: username === SIM_ME.jira.name ? SIM_ME.jira.key : `JIRAUSER-${username}`,
+  key: simJiraKey(username),
   displayName,
 });
 
@@ -48,6 +52,7 @@ const gitlabRef = (id: number, username: string, name: string) => ({
 });
 
 const ME_JIRA = jiraRef(SIM_ME.jira.name, SIM_ME.jira.displayName);
+const LINA_JIRA = jiraRef(PEOPLE.lina.jira, PEOPLE.lina.name);
 const ME_GITLAB = gitlabRef(
   SIM_ME.gitlab.id,
   SIM_ME.gitlab.username,
@@ -63,8 +68,209 @@ const OMAR_GITLAB = gitlabRef(
   PEOPLE.omar.jira,
   PEOPLE.omar.name
 );
+const LINA_GITLAB = gitlabRef(
+  PEOPLE.lina.gitlabId,
+  PEOPLE.lina.jira,
+  PEOPLE.lina.name
+);
+
+/** Everyone GitLab knows, for answers that name a person by username. */
+export const SIM_GITLAB_USERS = [
+  ME_GITLAB,
+  NORA_GITLAB,
+  OMAR_GITLAB,
+  LINA_GITLAB,
+];
+
+/** One person as the company's Jira and GitLab each know them. */
+export type SimPerson = {
+  name: string;
+  /** Null: no Jira account. */
+  jira: {
+    username: string;
+    email: string;
+    /** Their own picture, or Jira's grey default. */
+    avatar: "own" | "default";
+    active: boolean;
+  } | null;
+  /** Null: no GitLab account. */
+  gitlab: {
+    id: number;
+    username: string;
+    /** How GitLab knows them, when it differs from `name`. */
+    name?: string;
+    /** An uploaded picture, one GitLab leaves to Gravatar, or none. */
+    avatar: "own" | "gravatar" | null;
+    state: "active" | "blocked";
+    bot?: boolean;
+  } | null;
+};
+
+const colleague = (person: (typeof PEOPLE)[keyof typeof PEOPLE]) => ({
+  username: person.jira,
+  email: `${person.jira}@example.invalid`,
+});
+
+/**
+ * The people search answers from this. It holds the cases a real company
+ * has: the same username in both systems, a different one in each, an
+ * account in only one, two people sharing a first name, someone who left,
+ * and a bot.
+ */
+export const SIM_DIRECTORY: SimPerson[] = [
+  {
+    name: SIM_ME.jira.displayName,
+    jira: {
+      username: SIM_ME.jira.name,
+      email: SIM_ME.jira.emailAddress,
+      avatar: "own",
+      active: true,
+    },
+    gitlab: {
+      id: SIM_ME.gitlab.id,
+      username: SIM_ME.gitlab.username,
+      avatar: "own",
+      state: "active",
+    },
+  },
+  {
+    name: PEOPLE.nora.name,
+    jira: { ...colleague(PEOPLE.nora), avatar: "own", active: true },
+    gitlab: {
+      id: PEOPLE.nora.gitlabId,
+      username: PEOPLE.nora.jira,
+      avatar: "own",
+      state: "active",
+    },
+  },
+  {
+    name: PEOPLE.omar.name,
+    jira: { ...colleague(PEOPLE.omar), avatar: "default", active: true },
+    gitlab: {
+      id: PEOPLE.omar.gitlabId,
+      username: PEOPLE.omar.jira,
+      avatar: "own",
+      state: "active",
+    },
+  },
+  {
+    // A picture in Jira only.
+    name: PEOPLE.lina.name,
+    jira: { ...colleague(PEOPLE.lina), avatar: "own", active: true },
+    gitlab: {
+      id: PEOPLE.lina.gitlabId,
+      username: PEOPLE.lina.jira,
+      avatar: null,
+      state: "active",
+    },
+  },
+  {
+    // A different username in each system; only the name ties them together.
+    name: "Yusuf Kaya",
+    jira: {
+      username: "yusuf.kaya",
+      email: "y.kaya@example.invalid",
+      avatar: "own",
+      active: true,
+    },
+    gitlab: { id: 14, username: "ykaya", avatar: "own", state: "active" },
+  },
+  {
+    // Different usernames and names; the Jira e-mail address ties them.
+    name: "Hana Suzuki",
+    jira: {
+      username: "hsuzuki",
+      email: "hana.suzuki@example.invalid",
+      avatar: "default",
+      active: true,
+    },
+    gitlab: {
+      id: 15,
+      username: "hana.suzuki",
+      name: "Hana S.",
+      avatar: "own",
+      state: "active",
+    },
+  },
+  {
+    // The second Omar.
+    name: "Omar Said",
+    jira: {
+      username: "omar.said",
+      email: "omar.said@example.invalid",
+      avatar: "own",
+      active: true,
+    },
+    gitlab: { id: 17, username: "omar.said", avatar: null, state: "active" },
+  },
+  {
+    // A contractor with no Jira account, whose picture is on Gravatar.
+    name: "Noor Aziz",
+    jira: null,
+    gitlab: {
+      id: 16,
+      username: "noor.ext",
+      avatar: "gravatar",
+      state: "active",
+    },
+  },
+  {
+    // A product owner who never opens GitLab.
+    name: "Priya Nair",
+    jira: {
+      username: "priya.po",
+      email: "priya.po@example.invalid",
+      avatar: "default",
+      active: true,
+    },
+    gitlab: null,
+  },
+  {
+    // Left the company: switched off in Jira, blocked in GitLab.
+    name: "Tariq Mansour",
+    jira: {
+      username: "tariq.old",
+      email: "tariq.old@example.invalid",
+      avatar: "default",
+      active: false,
+    },
+    gitlab: { id: 19, username: "tariq.old", avatar: null, state: "blocked" },
+  },
+  {
+    name: "Atlas deploy bot",
+    jira: null,
+    gitlab: {
+      id: 18,
+      username: "project_101_bot_deploy",
+      avatar: null,
+      state: "active",
+      bot: true,
+    },
+  },
+];
 
 // ── Jira ────────────────────────────────────────────────────────────────────
+
+const ATLAS_SPRINTS: Array<Record<string, unknown>> = [
+  {
+    id: 41,
+    name: "Atlas Sprint 41",
+    state: "closed",
+    startDate: jiraTime(24 * DAY),
+    endDate: jiraTime(10 * DAY),
+    completeDate: jiraTime(10 * DAY),
+    goal: "Payments hardening",
+  },
+  {
+    id: 42,
+    name: "Atlas Sprint 42",
+    state: "active",
+    startDate: jiraTime(9 * DAY),
+    endDate: jiraTime(-5 * DAY),
+    goal: "Self-service onboarding",
+  },
+  { id: 43, name: "Atlas Sprint 43", state: "future" },
+];
 
 export const SIM_JIRA = {
   serverInfo: {
@@ -104,30 +310,16 @@ export const SIM_JIRA = {
 
   boards: [
     { id: 12, name: "Atlas Scrum", type: "scrum", projectKey: "ATLAS" },
+    // A second board over the same project: Jira lists Atlas's sprints
+    // under it as well.
+    { id: 13, name: "Atlas Bugs", type: "scrum", projectKey: "ATLAS" },
     { id: 15, name: "Nova Kanban", type: "kanban", projectKey: "NOVA" },
   ],
 
   sprints: {
-    12: [
-      {
-        id: 41,
-        name: "Atlas Sprint 41",
-        state: "closed",
-        startDate: jiraTime(24 * DAY),
-        endDate: jiraTime(10 * DAY),
-        completeDate: jiraTime(10 * DAY),
-        goal: "Payments hardening",
-      },
-      {
-        id: 42,
-        name: "Atlas Sprint 42",
-        state: "active",
-        startDate: jiraTime(9 * DAY),
-        endDate: jiraTime(-5 * DAY),
-        goal: "Self-service onboarding",
-      },
-      { id: 43, name: "Atlas Sprint 43", state: "future" },
-    ],
+    12: ATLAS_SPRINTS,
+    // Sprints started on board 12 that board 13 can see too.
+    13: ATLAS_SPRINTS.filter((sprint) => sprint.state !== "closed"),
     15: [],
   } as Record<number, Array<Record<string, unknown>>>,
 
@@ -138,6 +330,19 @@ export const SIM_JIRA = {
     { id: "customfield_10104", name: "Sprint", custom: true },
     { id: "customfield_10106", name: "Story Points", custom: true },
     { id: "customfield_10200", name: "Flagged", custom: true },
+    {
+      id: "customfield_10300",
+      name: "QA",
+      custom: true,
+      schema: { type: "user" },
+    },
+    // Named like the QA field, but it holds text, so it is not the one.
+    {
+      id: "customfield_10301",
+      name: "QA notes",
+      custom: true,
+      schema: { type: "string" },
+    },
   ],
 
   issues: [
@@ -150,6 +355,7 @@ export const SIM_JIRA = {
       points: 5,
       priority: "High",
       fixVersion: "2.4.0",
+      qa: LINA_JIRA,
     }),
     issue("ATLAS-143", "Story", "Onboarding wizard: invite teammates step", {
       status: "In Review",
@@ -160,6 +366,7 @@ export const SIM_JIRA = {
       points: 8,
       fixVersion: "2.4.0",
       due: -2 * DAY,
+      qa: LINA_JIRA,
     }),
     issue("ATLAS-147", "Bug", "Invoice PDF shows the wrong VAT number", {
       status: "To Do",
@@ -170,6 +377,7 @@ export const SIM_JIRA = {
       points: 2,
       priority: "Highest",
       fixVersion: "2.4.0",
+      links: [{ type: "Relates", direction: "outward", key: "ATLAS-160" }],
     }),
     issue("ATLAS-151", "Task", "Rotate the staging database credentials", {
       status: "Blocked",
@@ -205,7 +413,102 @@ export const SIM_JIRA = {
       statusChanged: 6 * DAY,
       points: 5,
       due: -4 * DAY,
+      links: [{ type: "Blocks", direction: "inward", key: "ATLAS-151" }],
     }),
+    // Sub-tasks: how a story is split between the people working on it.
+    issue("ATLAS-171", "Sub-task", "Company details form and its validation", {
+      status: "In Progress",
+      assignee: jiraRef(PEOPLE.nora.jira, PEOPLE.nora.name),
+      parent: "ATLAS-142",
+      updated: 5 * HOUR,
+      statusChanged: 1 * DAY,
+    }),
+    issue("ATLAS-172", "Sub-task", "Save the company details through the API", {
+      status: "To Do",
+      assignee: null,
+      parent: "ATLAS-142",
+      updated: 2 * DAY,
+      statusChanged: 2 * DAY,
+    }),
+    issue("ATLAS-173", "Sub-task", "Test the company details step", {
+      status: "To Do",
+      assignee: LINA_JIRA,
+      parent: "ATLAS-142",
+      updated: 2 * DAY,
+      statusChanged: 2 * DAY,
+    }),
+    issue("ATLAS-174", "Sub-task", "Plan cards and the price table", {
+      status: "To Do",
+      assignee: null,
+      parent: "ATLAS-155",
+      updated: 6 * DAY,
+      statusChanged: 6 * DAY,
+    }),
+    issue("ATLAS-175", "Sub-task", "Store the chosen plan on the account", {
+      status: "To Do",
+      assignee: null,
+      parent: "ATLAS-155",
+      updated: 6 * DAY,
+      statusChanged: 6 * DAY,
+    }),
+    // Planned into the sprint that has not started.
+    issue("ATLAS-164", "Story", "Onboarding wizard: connect a payment method", {
+      status: "To Do",
+      assignee: null,
+      sprint: 43,
+      updated: 3 * DAY,
+      statusChanged: 12 * DAY,
+      points: 8,
+    }),
+    issue("ATLAS-165", "Bug", "Plan change email names the old plan", {
+      status: "To Do",
+      assignee: jiraRef(PEOPLE.nora.jira, PEOPLE.nora.name),
+      sprint: 43,
+      updated: 4 * DAY,
+      statusChanged: 7 * DAY,
+      points: 2,
+    }),
+    // The Backlog: open and in no sprint.
+    issue("ATLAS-161", "Story", "Import teammates from a CSV file", {
+      status: "To Do",
+      assignee: null,
+      sprint: null,
+      updated: 8 * DAY,
+      statusChanged: 20 * DAY,
+      points: 5,
+    }),
+    issue("ATLAS-162", "Story", "Usage report for account owners", {
+      status: "To Do",
+      assignee: null,
+      sprint: null,
+      updated: 15 * DAY,
+      statusChanged: 30 * DAY,
+    }),
+    issue(
+      "ATLAS-163",
+      "Task",
+      "Move the invoice templates to the new renderer",
+      {
+        status: "To Do",
+        assignee: jiraRef(PEOPLE.omar.jira, PEOPLE.omar.name),
+        sprint: null,
+        updated: 9 * DAY,
+        statusChanged: 14 * DAY,
+        points: 3,
+      }
+    ),
+    issue(
+      "ATLAS-176",
+      "Sub-task",
+      "List the templates still on the old renderer",
+      {
+        status: "To Do",
+        assignee: null,
+        parent: "ATLAS-163",
+        updated: 9 * DAY,
+        statusChanged: 9 * DAY,
+      }
+    ),
     issue("ATLAS-131", "Story", "Payment retries with backoff", {
       status: "Done",
       assignee: jiraRef(PEOPLE.nora.jira, PEOPLE.nora.name),
@@ -222,6 +525,7 @@ export const SIM_JIRA = {
       updated: 5 * HOUR,
       statusChanged: 5 * HOUR,
       priority: "Highest",
+      links: [{ type: "Relates", direction: "inward", key: "ATLAS-147" }],
     }),
     issue("NOVA-58", "Story", "Offline mode for the order list", {
       status: "In Progress",
@@ -280,11 +584,30 @@ export const SIM_JIRA_STATUSES: Array<{
   { id: "41", name: "Done", category: "done" },
 ];
 
+/** The kinds of issue every simulated Jira project takes. */
+export const SIM_JIRA_ISSUE_TYPES = ["Story", "Task", "Bug", "Sub-task"];
+
 export type SimJiraComment = {
   id: string;
   author: ReturnType<typeof jiraRef>;
   created: string;
   body: string;
+};
+
+/** The link types of the simulated Jira, as its issue links name them. */
+export const SIM_JIRA_LINK_TYPES = {
+  Blocks: { id: "10000", inward: "is blocked by", outward: "blocks" },
+  Relates: { id: "10003", inward: "relates to", outward: "relates to" },
+} as const;
+
+/**
+ * One end of an issue link. "outward" is the end the link starts from: the
+ * issue that blocks. Each end is written on its own issue, as Jira gives it.
+ */
+export type SimJiraLink = {
+  type: keyof typeof SIM_JIRA_LINK_TYPES;
+  direction: "inward" | "outward";
+  key: string;
 };
 
 export type SimJiraIssue = {
@@ -293,7 +616,13 @@ export type SimJiraIssue = {
   summary: string;
   status: string;
   assignee: ReturnType<typeof jiraRef> | null;
+  /** Who tests it: the simulated Jira's "QA" field. */
+  qa: ReturnType<typeof jiraRef> | null;
+  /** Its own sprint. A Sub-task has none: it is wherever its parent is. */
   sprint: number | null;
+  /** The key of the issue a Sub-task belongs to. */
+  parent: string | null;
+  links: SimJiraLink[];
   created: string;
   updated: string;
   /** When the status last changed, for the "stalled" signal. */
@@ -316,7 +645,10 @@ function issue(
   options: {
     status: string;
     assignee: ReturnType<typeof jiraRef> | null;
-    sprint: number | null;
+    sprint?: number | null;
+    parent?: string;
+    qa?: ReturnType<typeof jiraRef>;
+    links?: SimJiraLink[];
     /** How long ago, in milliseconds. */
     updated: number;
     statusChanged: number;
@@ -334,7 +666,10 @@ function issue(
     summary,
     status: options.status,
     assignee: options.assignee,
-    sprint: options.sprint,
+    qa: options.qa ?? null,
+    sprint: options.sprint ?? null,
+    parent: options.parent ?? null,
+    links: options.links ?? [],
     created: jiraTime(options.statusChanged + 3 * DAY),
     updated: jiraTime(options.updated),
     statusChanged: jiraTime(options.statusChanged),
@@ -346,6 +681,13 @@ function issue(
     fixVersion: options.fixVersion ?? null,
     due: options.due === undefined ? null : iso(options.due).slice(0, 10),
   };
+}
+
+/** The sprint an issue is in: a Sub-task's is its parent's. */
+export function simSprintOf(issue: SimJiraIssue): number | null {
+  if (!issue.parent) return issue.sprint;
+  const parent = SIM_JIRA.issues.find((other) => other.key === issue.parent);
+  return parent ? parent.sprint : null;
 }
 
 /** The simulated lead as a Jira user, for writes made through the simulator. */
@@ -380,6 +722,11 @@ export type SimGitlabProject = {
   pipelines: Record<string, { status: string }>;
   /** Coverage of successive pipelines on develop, oldest first. */
   coverageHistory: string[];
+  /**
+   * The test suites develop's pipelines publish. Empty: no job publishes a
+   * JUnit report. Earlier pipelines ran slightly fewer tests.
+   */
+  testSuites: SimTestSuite[];
   /** Releases, newest first. `behindHead`: commits made on the default branch since. */
   tags: Array<{ name: string; daysAgo: number; behindHead: number }>;
   vulnerabilities: Array<{
@@ -392,6 +739,25 @@ export type SimGitlabProject = {
     version: string;
   }>;
 };
+
+export type SimTestSuite = {
+  name: string;
+  /** Source folder the test files sit in. */
+  folder: string;
+  tests: number;
+  /** Typical seconds per test; a few tests take far longer. */
+  seconds: number;
+  failed?: number;
+  skipped?: number;
+};
+
+/**
+ * Releases from before the ones a fixture spells out, as name and days ago,
+ * so the statistics have a year to count. They all sit on one early commit:
+ * only the newest few Releases have their contents worked out.
+ */
+const earlierTags = (behindHead: number, list: Array<[string, number]>) =>
+  list.map(([name, daysAgo]) => ({ name, daysAgo, behindHead }));
 
 const flowHeads = (heads: number[]) =>
   Object.fromEntries(
@@ -424,9 +790,47 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
       preprod: { status: "running" },
     },
     coverageHistory: ["81.0", "82.4", "82.1", "83.6", "84.2"],
+    testSuites: [
+      { name: "unit", folder: "src", tests: 412, seconds: 0.04 },
+      {
+        name: "integration",
+        folder: "test/integration",
+        tests: 96,
+        seconds: 0.9,
+        skipped: 3,
+      },
+      { name: "contract", folder: "test/contract", tests: 28, seconds: 0.3 },
+    ],
+    // A Release most fortnights, a patch now and then on another day of the
+    // week, and nothing for eight weeks before v2.0.0.
     tags: [
       { name: "v2.3.1", daysAgo: 12, behindHead: 1 },
       { name: "v2.3.0", daysAgo: 40, behindHead: 5 },
+      { name: "v2.2.2", daysAgo: 52, behindHead: 7 },
+      { name: "v2.2.1", daysAgo: 61, behindHead: 8 },
+      { name: "v2.2.0", daysAgo: 75, behindHead: 10 },
+      ...earlierTags(11, [
+        ["v2.1.3", 96],
+        ["v2.1.2", 99],
+        ["v2.1.1", 103],
+        ["v2.1.0", 117],
+        ["v2.0.1", 131],
+        ["v2.0.0", 187],
+        ["v1.9.3", 199],
+        ["v1.9.2", 215],
+        ["v1.9.1", 222],
+        ["v1.9.0", 236],
+        ["v1.8.2", 257],
+        ["v1.8.1", 264],
+        ["v1.8.0", 285],
+        ["v1.7.4", 306],
+        ["v1.7.3", 311],
+        ["v1.7.2", 320],
+        ["v1.7.1", 327],
+        ["v1.7.0", 341],
+        ["v1.6.1", 369],
+        ["v1.6.0", 390],
+      ]),
     ],
     vulnerabilities: [
       {
@@ -484,7 +888,30 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
       preprod: { status: "success" },
     },
     coverageHistory: ["74.3", "73.8", "72.5", "71.9"],
-    tags: [{ name: "v2.3.1", daysAgo: 12, behindHead: 0 }],
+    testSuites: [
+      { name: "unit", folder: "src", tests: 233, seconds: 0.06, skipped: 4 },
+      // The browser tests are allowed to fail without failing the pipeline.
+      { name: "e2e", folder: "e2e", tests: 41, seconds: 6.5, failed: 2 },
+    ],
+    tags: [
+      { name: "v2.3.1", daysAgo: 12, behindHead: 0 },
+      { name: "v2.3.0", daysAgo: 40, behindHead: 6 },
+      { name: "v2.2.1", daysAgo: 61, behindHead: 9 },
+      { name: "v2.2.0", daysAgo: 75, behindHead: 14 },
+      { name: "v2.1.1", daysAgo: 103, behindHead: 17 },
+      ...earlierTags(21, [
+        ["v2.1.0", 117],
+        ["v2.0.2", 127],
+        ["v2.0.1", 131],
+        ["v2.0.0", 187],
+        ["v1.9.1", 215],
+        ["v1.9.0", 236],
+        ["v1.8.1", 264],
+        ["v1.8.0", 285],
+        ["v1.7.0", 341],
+        ["v1.6.0", 390],
+      ]),
+    ],
     vulnerabilities: [
       {
         id: 9101,
@@ -514,7 +941,18 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
       preprod: { status: "success" },
     },
     coverageHistory: ["63.0"],
-    tags: [{ name: "v2.3.0", daysAgo: 40, behindHead: 0 }],
+    testSuites: [{ name: "unit", folder: "src", tests: 87, seconds: 0.05 }],
+    tags: [
+      { name: "v2.3.0", daysAgo: 40, behindHead: 0 },
+      { name: "v2.2.0", daysAgo: 75, behindHead: 5 },
+      { name: "v2.1.0", daysAgo: 117, behindHead: 9 },
+      ...earlierTags(12, [
+        ["v2.0.0", 187],
+        ["v1.9.0", 236],
+        ["v1.8.0", 285],
+        ["v1.7.0", 341],
+      ]),
+    ],
     vulnerabilities: [],
   },
   {
@@ -533,10 +971,82 @@ export const SIM_GITLAB_PROJECTS: SimGitlabProject[] = [
     },
     // No coverage is reported by this repository's pipelines.
     coverageHistory: [],
+    testSuites: [],
     tags: [],
     vulnerabilities: [],
   },
 ];
+
+const TEST_SUBJECTS = [
+  "invoice totals",
+  "VAT rounding",
+  "session refresh",
+  "invite email",
+  "payment retry",
+  "role permissions",
+  "upload limits",
+  "audit log",
+  "onboarding wizard",
+  "order cache",
+  "credit notes",
+  "password policy",
+];
+const TEST_BEHAVIOURS = [
+  "accepts a valid value",
+  "rejects an empty value",
+  "keeps state after a reload",
+  "reports the error to the user",
+  "handles two requests at once",
+  "falls back when the service is slow",
+  "ignores a duplicate submission",
+];
+
+export type SimTestCase = {
+  status: "success" | "failed" | "skipped";
+  name: string;
+  classname: string;
+  file: string;
+  execution_time: number;
+};
+
+/**
+ * The tests one suite reported on a pipeline, generated the same way every
+ * time. `age` is how many pipelines back it ran: earlier pipelines had a few
+ * fewer tests, as a growing codebase would.
+ */
+export function simTestCases(suite: SimTestSuite, age = 0): SimTestCase[] {
+  const count = Math.max(1, suite.tests - age * Math.ceil(suite.tests / 40));
+  return Array.from({ length: count }, (_, index) => {
+    const subject = TEST_SUBJECTS[index % TEST_SUBJECTS.length]!;
+    const behaviour =
+      TEST_BEHAVIOURS[
+        Math.floor(index / TEST_SUBJECTS.length) % TEST_BEHAVIOURS.length
+      ]!;
+    const round = Math.floor(
+      index / (TEST_SUBJECTS.length * TEST_BEHAVIOURS.length)
+    );
+    const slug = subject.replace(/ /g, "-");
+    // Most tests are quick; every seventeenth is several times slower.
+    const weight =
+      index % 17 === 3 ? 9 + (index % 5) * 4 : 0.4 + (index % 7) / 5;
+    const status =
+      index < (age === 0 ? (suite.failed ?? 0) : 0)
+        ? "failed"
+        : index >= count - (suite.skipped ?? 0)
+          ? "skipped"
+          : "success";
+    return {
+      status,
+      name: `${subject} ${behaviour}${round > 0 ? ` (case ${round + 1})` : ""}`,
+      classname: `${suite.name}.${slug}`,
+      file: `${suite.folder}/${slug}.spec.ts`,
+      execution_time:
+        status === "skipped"
+          ? 0
+          : Math.round(suite.seconds * weight * 1000) / 1000,
+    };
+  });
+}
 
 const COMMIT_SUBJECTS = [
   "Add company details step to onboarding (ATLAS-142)",
@@ -605,6 +1115,234 @@ const projectRef = (id: number) => {
 const mrUrl = (projectId: number, iid: number) =>
   `https://gitlab.example.invalid/${projectRef(projectId).path_with_namespace}/-/merge_requests/${iid}`;
 
+export type SimDiscussion = {
+  id: string;
+  individual_note: boolean;
+  notes: Array<{
+    id: number;
+    type: "DiscussionNote" | "DiffNote" | null;
+    body: string;
+    author: ReturnType<typeof gitlabRef>;
+    created_at: string;
+    updated_at: string;
+    system: boolean;
+    resolvable: boolean;
+    resolved?: boolean;
+    position?: {
+      old_path: string;
+      new_path: string;
+      old_line: number | null;
+      new_line: number | null;
+      position_type: "text";
+    };
+  }>;
+};
+
+type Said = [who: ReturnType<typeof gitlabRef>, agoMs: number, body: string];
+let nextNoteId = 60_000;
+
+/**
+ * A thread: the first comment and its replies. `at` puts it on a line of the
+ * changes; `resolved` makes it something to resolve, as a review comment is.
+ */
+function thread(
+  said: Said[],
+  options: { at?: [path: string, line: number]; resolved?: boolean } = {}
+): SimDiscussion {
+  const resolvable = options.at !== undefined || options.resolved !== undefined;
+  const notes = said.map(([author, agoMs, body]) => ({
+    id: nextNoteId++,
+    type: options.at ? ("DiffNote" as const) : ("DiscussionNote" as const),
+    body,
+    author,
+    created_at: iso(agoMs),
+    updated_at: iso(agoMs),
+    system: false,
+    resolvable,
+    ...(resolvable ? { resolved: options.resolved ?? false } : {}),
+    ...(options.at
+      ? {
+          position: {
+            old_path: options.at[0],
+            new_path: options.at[0],
+            old_line: null,
+            new_line: options.at[1],
+            position_type: "text" as const,
+          },
+        }
+      : {}),
+  }));
+  return {
+    id: `sim${notes[0]!.id}`.padEnd(40, "0"),
+    individual_note: false,
+    notes,
+  };
+}
+
+/** A comment on its own, or with `system` something GitLab noted itself. */
+export function simNote(
+  author: ReturnType<typeof gitlabRef>,
+  agoMs: number,
+  body: string,
+  system = false
+): SimDiscussion {
+  const id = nextNoteId++;
+  return {
+    id: `sim${id}`.padEnd(40, "0"),
+    individual_note: true,
+    notes: [
+      {
+        id,
+        type: null,
+        body,
+        author,
+        created_at: iso(agoMs),
+        updated_at: iso(agoMs),
+        system,
+        resolvable: false,
+      },
+    ],
+  };
+}
+
+/** What was said on each Merge Request, by its id. Unlisted: nothing. */
+const SIM_DISCUSSIONS: Record<number, SimDiscussion[]> = {
+  7001: [
+    simNote(NORA_GITLAB, 2 * DAY, "requested review from @lead.sim", true),
+    thread(
+      [
+        [
+          OMAR_GITLAB,
+          30 * HOUR,
+          "Does `AE` need a check digit like `SA` does, or is 15 digits enough?",
+        ],
+        [
+          NORA_GITLAB,
+          28 * HOUR,
+          "15 digits is all the tax authority publishes. I added a test for it.",
+        ],
+      ],
+      { at: ["src/invoices/vat.ts", 15], resolved: false }
+    ),
+    simNote(NORA_GITLAB, 6 * HOUR, "added 1 commit", true),
+    simNote(
+      NORA_GITLAB,
+      5 * HOUR,
+      "@lead.sim this is ready for another look when you have a minute."
+    ),
+  ],
+  7002: [
+    thread(
+      [
+        [
+          NORA_GITLAB,
+          20 * HOUR,
+          "Resend stays enabled while the first request is still in flight, so a double click sends two emails.",
+        ],
+        [
+          OMAR_GITLAB,
+          18 * HOUR,
+          "Good catch. The button is disabled until the request settles now.",
+        ],
+      ],
+      { at: ["src/onboarding/invite-step.tsx", 48], resolved: true }
+    ),
+    thread(
+      [
+        [
+          LINA_GITLAB,
+          6 * HOUR,
+          "What happens to an invite once it expires? QA found two edge cases, the notes are on ATLAS-143.",
+        ],
+        [
+          OMAR_GITLAB,
+          3 * HOUR,
+          "An expired invite shows a resend link now. The second case needs a backend change, so I'd rather do it in a follow-up.",
+        ],
+      ],
+      { resolved: false }
+    ),
+    simNote(
+      OMAR_GITLAB,
+      2 * HOUR,
+      "Screenshots of the empty and filled states are in the description."
+    ),
+  ],
+  7009: [
+    thread(
+      [
+        [
+          NORA_GITLAB,
+          40 * HOUR,
+          "The yearly discount is hard-coded to 20%. Billing already exposes it as `plan.yearlyDiscount`.",
+        ],
+        [OMAR_GITLAB, 30 * HOUR, "Switched to the value from billing."],
+        [NORA_GITLAB, 26 * HOUR, "Thanks, that reads right now."],
+      ],
+      { at: ["src/onboarding/plans-step.tsx", 31], resolved: true }
+    ),
+    thread(
+      [
+        [
+          LINA_GITLAB,
+          5 * HOUR,
+          "On a narrow screen the three plans overflow sideways instead of stacking.",
+        ],
+        [
+          OMAR_GITLAB,
+          2 * HOUR,
+          "I can reproduce it at 360px. Fixing it today.",
+        ],
+      ],
+      { at: ["src/onboarding/plans-step.tsx", 77], resolved: false }
+    ),
+    thread(
+      [
+        [
+          LINA_GITLAB,
+          4 * HOUR,
+          "Should the current plan be selected already for someone who comes back to this step?",
+        ],
+        [OMAR_GITLAB, 90 * 60_000, "Yes, the design shows it that way. Added."],
+      ],
+      { resolved: true }
+    ),
+    simNote(NORA_GITLAB, 25 * HOUR, "approved this merge request", true),
+    simNote(
+      NORA_GITLAB,
+      40 * 60_000,
+      "Approved from my side once the pipeline passes."
+    ),
+  ],
+  7010: [
+    thread(
+      [
+        [
+          NORA_GITLAB,
+          20 * HOUR,
+          "Can this share `roundHalfUp` with invoices instead of keeping a second copy?",
+        ],
+        [
+          OMAR_GITLAB,
+          4 * HOUR,
+          "Done, both call the helper in `money.ts` now.",
+        ],
+      ],
+      { at: ["src/invoices/credit-note.ts", 22], resolved: true }
+    ),
+  ],
+  7011: [
+    simNote(
+      OMAR_GITLAB,
+      7 * HOUR,
+      "The `audit-log.spec.ts` suite fails on the pipeline: the migration for the new table is missing from the test database setup."
+    ),
+  ],
+};
+
+/** A commit id that stays the same for one Merge Request between restarts. */
+const headSha = (id: number) => `${id}a1`.padEnd(8, "c").repeat(5);
+
 export type SimMergeRequest = {
   id: number;
   iid: number;
@@ -621,14 +1359,49 @@ export type SimMergeRequest = {
   has_conflicts: boolean;
   user_notes_count: number;
   labels: string[];
+  sha: string;
   created_at: string;
   updated_at: string;
   merged_at: string | null;
   web_url: string;
   /** Usernames that approved it. */
   approvedBy: string[];
+  /** How many approvals its rules ask for. */
+  approvalsRequired: number;
   pipelineStatus: string;
 };
+
+/**
+ * A change too large for a small model to read at once: a dozen source
+ * files of several hunks each, and a lockfile longer than any of them.
+ */
+function simLargeChange() {
+  const hunk = (file: number, at: number) =>
+    [
+      `@@ -${at * 40 + 1},6 +${at * 40 + 1},24 @@ export function step${file}Part${at}(input: CompanyDetails) {`,
+      ...Array.from(
+        { length: 18 },
+        (_, line) =>
+          `+  const field${line} = normalise(input.field${line}, { step: ${file}, part: ${at} });`
+      ),
+      "   return input;",
+      " }",
+      "",
+    ].join("\n");
+  const source = Array.from({ length: 12 }, (_, file) => ({
+    path: `src/onboarding/company-details/step-${file + 1}.ts`,
+    diff: Array.from({ length: 6 }, (_, at) => hunk(file + 1, at)).join(""),
+  }));
+  const lock = {
+    path: "pnpm-lock.yaml",
+    diff: `@@ -1,4 +1,900 @@\n${Array.from(
+      { length: 900 },
+      (_, line) =>
+        `+  /package-${line}@1.${line}.0: resolution {integrity: sha512-${"0".repeat(24)}}`
+    ).join("\n")}\n`,
+  };
+  return [lock, ...source];
+}
 
 function mr(
   id: number,
@@ -647,7 +1420,10 @@ function mr(
     draft?: boolean;
     conflicts?: boolean;
     description?: string;
-    notes?: number;
+    approvedBy?: Array<ReturnType<typeof gitlabRef>>;
+    approvalsRequired?: number;
+    /** What its latest pipeline said. Failed with conflicts, else passed. */
+    pipeline?: string;
   }
 ): SimMergeRequest {
   return {
@@ -664,14 +1440,19 @@ function mr(
     assignees: [options.author],
     draft: options.draft ?? false,
     has_conflicts: options.conflicts ?? false,
-    user_notes_count: options.notes ?? 0,
+    user_notes_count: (SIM_DISCUSSIONS[id] ?? [])
+      .flatMap((discussion) => discussion.notes)
+      .filter((note) => !note.system).length,
     labels: [],
+    sha: headSha(id),
     created_at: iso(options.created),
     updated_at: iso(options.updated),
     merged_at: options.merged === undefined ? null : iso(options.merged),
     web_url: mrUrl(projectId, iid),
-    approvedBy: [],
-    pipelineStatus: options.conflicts ? "failed" : "success",
+    approvedBy: (options.approvedBy ?? []).map((user) => user.username),
+    approvalsRequired: options.approvalsRequired ?? 1,
+    pipelineStatus:
+      options.pipeline ?? (options.conflicts ? "failed" : "success"),
   };
 }
 
@@ -693,7 +1474,6 @@ export const SIM_GITLAB = {
       updated: 5 * HOUR,
       description:
         "Rejects VAT numbers that do not match the country format before an invoice is rendered.\n\nCloses ATLAS-147.",
-      notes: 3,
     }),
     mr(7002, 204, 102, "ATLAS-143 Invite teammates step", {
       source: "feature/ATLAS-143-invite-teammates",
@@ -704,7 +1484,6 @@ export const SIM_GITLAB = {
       updated: 2 * HOUR,
       description:
         "Third step of the onboarding wizard: invite teammates by email, with a resend action.",
-      notes: 5,
     }),
     mr(7003, 311, 101, "Draft: ATLAS-142 Company details step", {
       source: "feature/ATLAS-142-company-details",
@@ -763,7 +1542,50 @@ export const SIM_GITLAB = {
       merged: 26 * HOUR,
       description: "Refreshes the session token while a multipart upload runs.",
     }),
+    mr(7009, 206, 102, "ATLAS-155 Choose a plan step", {
+      source: "feature/ATLAS-155-choose-plan",
+      target: "develop",
+      author: OMAR_GITLAB,
+      reviewers: [NORA_GITLAB, LINA_GITLAB],
+      approvedBy: [NORA_GITLAB],
+      approvalsRequired: 2,
+      pipeline: "running",
+      created: 2 * DAY,
+      updated: 40 * 60_000,
+      description:
+        "Fourth step of the onboarding wizard: the plans side by side, with the yearly discount.",
+    }),
+    mr(7010, 320, 101, "ATLAS-160 Round VAT on credit notes half-up", {
+      source: "bugfix/ATLAS-160-credit-note-rounding",
+      target: "develop",
+      author: OMAR_GITLAB,
+      reviewers: [NORA_GITLAB],
+      approvedBy: [NORA_GITLAB],
+      created: 30 * HOUR,
+      updated: 3 * HOUR,
+      description: "Credit notes rounded VAT down; invoices round half-up.",
+    }),
+    mr(7011, 321, 101, "ATLAS-156 Audit log for role changes", {
+      source: "feature/ATLAS-156-role-audit-log",
+      target: "develop",
+      author: LINA_GITLAB,
+      reviewers: [OMAR_GITLAB],
+      pipeline: "failed",
+      created: 2 * DAY,
+      updated: 7 * HOUR,
+      description: "Writes an audit entry whenever a role is granted or taken.",
+    }),
+    mr(7012, 322, 101, "Promote develop to test", {
+      source: "develop",
+      target: "test",
+      author: OMAR_GITLAB,
+      reviewers: [],
+      created: 4 * HOUR,
+      updated: 4 * HOUR,
+    }),
   ] as SimMergeRequest[],
+
+  discussions: SIM_DISCUSSIONS,
 
   /** Changed files per Merge Request id; anything unlisted gets a small default. */
   diffs: {
@@ -775,6 +1597,31 @@ export const SIM_GITLAB = {
       {
         path: "src/invoices/vat.spec.ts",
         diff: '@@ -0,0 +1,18 @@\n+describe("isValidVat", () => {\n+  it("accepts a Saudi VAT number", () => {\n+    expect(isValidVat("SA", "310122393500003")).toBe(true);\n+  });\n+});\n',
+        added: true,
+      },
+    ],
+    7003: simLargeChange(),
+    // In files the cloned history has too, so a review counts toward Knowledge.
+    7008: [
+      {
+        path: "src/uploads/upload-session.ts",
+        diff: "@@ -40,3 +40,9 @@\n+const KEEP_ALIVE_MS = 4 * 60_000;\n+\n+export function keepAlive(session: UploadSession) {\n+  session.touchedAt = Date.now();\n+}\n",
+      },
+    ],
+    7010: [
+      {
+        path: "src/billing/credit-note.ts",
+        diff: "@@ -88,2 +88,2 @@\n-  return Math.floor(vat * 100) / 100;\n+  return Math.round(vat * 100) / 100;\n",
+      },
+    ],
+    7011: [
+      {
+        path: "src/auth/session.guard.ts",
+        diff: "@@ -20,2 +20,6 @@\n+  if (changesRole(request)) {\n+    audit.record(request.user, request.body.role);\n+  }\n",
+      },
+      {
+        path: "src/auth/audit-log.ts",
+        diff: '@@ -0,0 +1,6 @@\n+export const audit = {\n+  record(user: User, role: string) {\n+    log.info({ user: user.id, role }, "role changed");\n+  },\n+};\n',
         added: true,
       },
     ],
@@ -849,7 +1696,22 @@ export const SIM_GITLAB = {
 
 // ── LLM gateway ─────────────────────────────────────────────────────────────
 
-export const SIM_LLM_MODELS = [
-  { id: "glm-5.3", object: "model", owned_by: "simulated" },
+/**
+ * The first states its context window, as some gateways do; the second
+ * leaves teamwise to find out from a refusal, as others do.
+ */
+export const SIM_LLM_MODELS: Array<Record<string, unknown> & { id: string }> = [
+  {
+    id: "glm-5.3",
+    object: "model",
+    owned_by: "simulated",
+    context_length: 128_000,
+  },
   { id: "glm-5.3-mini", object: "model", owned_by: "simulated" },
 ];
+
+/** How many tokens each simulated model reads before it refuses. */
+export const SIM_LLM_WINDOWS: Record<string, number> = {
+  "glm-5.3": 128_000,
+  "glm-5.3-mini": 16_000,
+};

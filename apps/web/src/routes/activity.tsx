@@ -37,6 +37,8 @@ import {
 } from "@/lib/format";
 import { actionLogQueryOptions, useActionLog } from "@/hooks/api/use-actions";
 import { useRefreshNow, useRefreshStatus } from "@/hooks/api/use-dashboards";
+import { usePages } from "@/hooks/use-table";
+import { TablePager } from "@/components/dashboard/table-pager";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 
@@ -53,11 +55,14 @@ const SCHEDULER_NOTE = {
     "Scheduled refreshes are not running because Redis could not be reached. Start the containers (pnpm docker:up) and restart the backend. Until then, data is collected only when you press a Refresh button.",
 } as const;
 
+const NO_ENTRIES: NonNullable<ReturnType<typeof useActionLog>["data"]> = [];
+
 function ActivityPage() {
   const log = useActionLog();
   const status = useRefreshStatus();
   const refresh = useRefreshNow();
-  const entries = log.data ?? [];
+  const entries = log.data ?? NO_ENTRIES;
+  const pages = usePages(entries, 10, "action-log");
   const busy =
     refresh.isPending ||
     (status.data?.kinds.some((kind) => kind.running) ?? false);
@@ -86,54 +91,57 @@ function ActivityPage() {
               an issue or Merge Request row.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>On</TableHead>
-                  <TableHead>What</TableHead>
-                  <TableHead>Result</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {entries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell
-                      className="text-muted-foreground whitespace-nowrap"
-                      title={formatDateTime(entry.createdAt)}
-                    >
-                      {timeAgo(entry.createdAt)}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs whitespace-nowrap">
-                      {entry.target}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      <span className="text-muted-foreground">
-                        {ACTION_LABELS[entry.action] ?? entry.action} in{" "}
-                        {entry.system === "jira" ? "Jira" : "GitLab"}.
-                      </span>{" "}
-                      {entry.summary}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {entry.succeeded ? (
-                        <span className="text-success inline-flex items-center gap-1">
-                          <CircleCheckIcon aria-hidden className="size-3.5" />
-                          Sent
-                        </span>
-                      ) : (
-                        <span className="text-destructive">
-                          <span className="inline-flex items-center gap-1">
-                            <CircleXIcon aria-hidden className="size-3.5" />
-                            Not sent.
-                          </span>{" "}
-                          {entry.error}
-                        </span>
-                      )}
-                    </TableCell>
+            <div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>When</TableHead>
+                    <TableHead>On</TableHead>
+                    <TableHead>What</TableHead>
+                    <TableHead>Result</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {pages.visible.map((entry) => (
+                    <TableRow key={entry.id}>
+                      <TableCell
+                        className="text-muted-foreground whitespace-nowrap"
+                        title={formatDateTime(entry.createdAt)}
+                      >
+                        {timeAgo(entry.createdAt)}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                        {entry.target}
+                      </TableCell>
+                      <TableCell className="whitespace-normal">
+                        <span className="text-muted-foreground">
+                          {ACTION_LABELS[entry.action] ?? entry.action} in{" "}
+                          {entry.system === "jira" ? "Jira" : "GitLab"}.
+                        </span>{" "}
+                        {entry.summary}
+                      </TableCell>
+                      <TableCell className="whitespace-normal">
+                        {entry.succeeded ? (
+                          <span className="text-success inline-flex items-center gap-1">
+                            <CircleCheckIcon aria-hidden className="size-3.5" />
+                            Sent
+                          </span>
+                        ) : (
+                          <span className="text-destructive">
+                            <span className="inline-flex items-center gap-1">
+                              <CircleXIcon aria-hidden className="size-3.5" />
+                              Not sent.
+                            </span>{" "}
+                            {entry.error}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePager pages={pages} noun="actions" className="px-0 pb-0" />
+            </div>
           )}
         </CardContent>
       </Card>

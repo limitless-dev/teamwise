@@ -2,10 +2,9 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PartyPopperIcon, SettingsIcon } from "lucide-react";
 
-import type { AttentionItem, AttentionScope } from "@teamwise/contracts";
+import type { AttentionItem, AttentionPriority } from "@teamwise/contracts";
 import {
   Button,
-  Card,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -24,15 +23,31 @@ import {
   useAttention,
 } from "@/hooks/api/use-dashboards";
 import { useProjects } from "@/hooks/api/use-projects";
-import { BriefingCard } from "@/components/ai/briefing-card";
-import { AttentionRow } from "@/components/attention/attention-row";
-import { FreshnessBar } from "@/components/dashboard/freshness-bar";
+import { BriefingBar } from "@/components/ai/briefing-bar";
+import {
+  AttentionLane,
+  AttentionList,
+} from "@/components/attention/attention-lane";
+import { toRows } from "@/components/attention/attention-rows";
+import { PRIORITIES } from "@/components/attention/kind-meta";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 
-type Tab = AttentionScope | "dismissed";
+type Tab = "all" | "personal" | "team" | "dismissed";
+
+const TABS: Array<{ value: Tab; label: string }> = [
+  { value: "all", label: "Everything" },
+  { value: "personal", label: "For me" },
+  { value: "team", label: "In my Teams" },
+  { value: "dismissed", label: "Put aside" },
+];
 
 const EMPTY: Record<Tab, { title: string; description: string }> = {
+  all: {
+    title: "Nothing needs you right now",
+    description:
+      "Nobody is waiting on you, and nothing in your Projects is broken, blocked or slowing down.",
+  },
   personal: {
     title: "Nothing is waiting on you",
     description:
@@ -52,34 +67,43 @@ const EMPTY: Record<Tab, { title: string; description: string }> = {
 
 const ALL_PROJECTS = "";
 
+const inTab = (tab: Tab) => (item: AttentionItem) =>
+  tab === "dismissed"
+    ? item.dismissed
+    : !item.dismissed && (tab === "all" || item.scope === tab);
+
 function AttentionPage() {
   const attention = useAttention();
   const projects = useProjects();
-  const [tab, setTab] = useState<Tab>("personal");
+  const [tab, setTab] = useState<Tab>("all");
   const [project, setProject] = useState(ALL_PROJECTS);
+  // Lanes the lead opened or folded by hand; the rest follow `startsOpen`.
+  const [opened, setOpened] = useState<
+    Partial<Record<AttentionPriority, boolean>>
+  >({});
 
   const view = attention.data;
-  const inProject = (item: AttentionItem) =>
-    project === ALL_PROJECTS || item.projectName === project;
-  const items = (view?.items ?? []).filter(inProject);
-  const shown = items.filter((item) =>
-    tab === "dismissed" ? item.dismissed : !item.dismissed && item.scope === tab
-  );
-  const count = (wanted: Tab) =>
-    items.filter((item) =>
-      wanted === "dismissed"
-        ? item.dismissed
-        : !item.dismissed && item.scope === wanted
-    ).length;
   const projectNames = [
     ...new Set((view?.items ?? []).map((item) => item.projectName)),
   ].filter((name) => name !== null);
+  const items = (view?.items ?? []).filter(
+    (item) => project === ALL_PROJECTS || item.projectName === project
+  );
+  const rowsOf = (wanted: Tab) => toRows(items.filter(inTab(wanted)));
+  const rows = rowsOf(tab);
+  // The Project is named on a row only when the list spans several.
+  const showProject = new Set(rows.map((row) => row.projectName)).size > 1;
+  // What can wait starts folded away, unless it is all there is.
+  const startsOpen = (priority: AttentionPriority) =>
+    priority !== "later" || rows.every((row) => row.priority === "later");
   const nothingSetUp = projects.data?.length === 0;
 
   return (
     <Page
       title="Needs my attention"
-      description="What is waiting on you, and what in your Projects needs a push. Putting an item aside hides it here only; nothing changes in Jira or GitLab."
+      description="What is waiting on you and what in your Projects needs a push, most pressing first. Putting an item aside hides it here only; nothing changes in Jira or GitLab."
+      className="max-w-6xl"
+      freshness={view?.freshness}
     >
       {attention.isError ? (
         <QueryError
@@ -105,36 +129,25 @@ function AttentionPage() {
         </Empty>
       ) : null}
 
-      {view ? <FreshnessBar freshness={view.freshness} /> : null}
-
-      <BriefingCard />
+      <BriefingBar />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
+          className="max-w-full overflow-x-auto"
           value={tab}
           onValueChange={(value) => {
             setTab(value as Tab);
           }}
         >
           <TabsList>
-            <TabsTrigger value="personal">
-              For me
-              <span className="text-muted-foreground tabular-nums">
-                {count("personal")}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="team">
-              In my Teams
-              <span className="text-muted-foreground tabular-nums">
-                {count("team")}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="dismissed">
-              Put aside
-              <span className="text-muted-foreground tabular-nums">
-                {count("dismissed")}
-              </span>
-            </TabsTrigger>
+            {TABS.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+                <span className="text-muted-foreground tabular-nums">
+                  {rowsOf(value).length}
+                </span>
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
         {projectNames.length > 1 ? (
@@ -153,7 +166,7 @@ function AttentionPage() {
 
       {attention.isPending ? (
         <Skeleton className="h-64 w-full" />
-      ) : shown.length === 0 ? (
+      ) : rows.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -163,14 +176,28 @@ function AttentionPage() {
             <EmptyDescription>{EMPTY[tab].description}</EmptyDescription>
           </EmptyHeader>
         </Empty>
+      ) : tab === "dismissed" ? (
+        <AttentionList rows={rows} showProject={showProject} />
       ) : (
-        <Card className="py-0">
-          <ul className="divide-y">
-            {shown.map((item) => (
-              <AttentionRow key={item.key} item={item} />
-            ))}
-          </ul>
-        </Card>
+        <div className="flex flex-col gap-8">
+          {PRIORITIES.map((priority) => {
+            const lane = rows.filter((row) => row.priority === priority);
+            // An empty first lane is good news worth a line; the others say nothing.
+            if (lane.length === 0 && priority !== "first") return null;
+            return (
+              <AttentionLane
+                key={priority}
+                priority={priority}
+                rows={lane}
+                showProject={showProject}
+                open={opened[priority] ?? startsOpen(priority)}
+                onOpenChange={(open) => {
+                  setOpened((before) => ({ ...before, [priority]: open }));
+                }}
+              />
+            );
+          })}
+        </div>
       )}
     </Page>
   );

@@ -8,15 +8,18 @@ import {
 
 import type { AppConfig } from "../../config/config";
 import { APP_CONFIG } from "../../config/config.module";
+import { RepositoryClones } from "../../integrations/git/repository-clones";
 import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
 import { JiraClient } from "../../integrations/jira/jira.client";
 import { LlmClient } from "../../integrations/llm/llm.client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { pingRedis } from "../../shared/redis.probe";
+import { ProjectsService } from "../projects/projects.service";
 import { SettingsService } from "../settings/settings.service";
 import {
   ConnectionCheckRunner,
   type CheckTargets,
+  type ConfirmedTarget,
 } from "./connection-check.runner";
 
 /** How many past runs are kept. */
@@ -31,8 +34,10 @@ export class ConnectionCheckService {
     private readonly prisma: PrismaService,
     private readonly jira: JiraClient,
     private readonly gitlab: GitlabClient,
+    private readonly clones: RepositoryClones,
     private readonly llm: LlmClient,
-    private readonly settings: SettingsService
+    private readonly settings: SettingsService,
+    private readonly projects: ProjectsService
   ) {}
 
   /** Runs the whole check. A second request while one runs gets the same run. */
@@ -55,21 +60,26 @@ export class ConnectionCheckService {
 
   private async execute(): Promise<ConnectionCheckReport> {
     const startedAt = new Date();
+    const confirmed: ConfirmedTarget[] = [];
     const runner = new ConnectionCheckRunner({
       mode: this.config.integrations.mode,
       jira: this.jira,
       gitlab: this.gitlab,
+      clones: this.clones,
       llm: this.llm,
       llmDefaultModel: await this.chosenModel(),
+      jiraQaField: this.config.integrations.jiraQaField,
       probes: {
         database: async () => {
           await this.prisma.$queryRaw`SELECT 1`;
         },
         redis: () => pingRedis(this.config.redis),
       },
+      onConfirmed: (target) => confirmed.push(target),
     });
 
     const results = await runner.run(await this.loadTargets());
+    await this.recordConfirmed(confirmed);
     const finishedAt = new Date();
 
     const totals = { pass: 0, warn: 0, fail: 0, skipped: 0 };
@@ -95,6 +105,25 @@ export class ConnectionCheckService {
       return (await this.settings.get()).aiModel ?? fallback;
     } catch {
       return fallback;
+    }
+  }
+
+  /**
+   * Saves what Jira and GitLab said about each Jira Source and Repository
+   * that answered. The report matters more: one that cannot be saved (it
+   * was removed meanwhile, or the database is down) is left as it was.
+   */
+  private async recordConfirmed(confirmed: ConfirmedTarget[]) {
+    for (const target of confirmed) {
+      try {
+        if (target.type === "jiraSource") {
+          await this.projects.jiraSourceConfirmed(target.id, target.name);
+        } else {
+          await this.projects.repositoryConfirmed(target.id, target.project);
+        }
+      } catch {
+        // Its row in the report already says it was read.
+      }
     }
   }
 

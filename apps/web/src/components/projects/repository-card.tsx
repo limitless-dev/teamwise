@@ -12,17 +12,7 @@ import { Badge, Button } from "@teamwise/ui";
 
 import { CoverageBranchDialog } from "./coverage-branch-dialog";
 import { FlowEditorDialog } from "./flow-editor-dialog";
-
-export function UnverifiedBadge({ system }: { system: "Jira" | "GitLab" }) {
-  return (
-    <Badge
-      variant="warning"
-      title={`${system} has not confirmed this exists. Run the connection check.`}
-    >
-      Not confirmed
-    </Badge>
-  );
-}
+import { UnverifiedBadge } from "./unverified-badge";
 
 export function RepositoryCard({
   repository,
@@ -46,7 +36,13 @@ export function RepositoryCard({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{repository.name}</span>
-            {repository.verifiedAt ? null : <UnverifiedBadge system="GitLab" />}
+            {repository.verifiedAt ? null : (
+              <UnverifiedBadge
+                kind="repositories"
+                id={repository.id}
+                name={repository.name}
+              />
+            )}
           </div>
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {repository.webUrl ? (

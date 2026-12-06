@@ -1,3 +1,4 @@
+import path from "node:path";
 import { z } from "zod";
 
 import type { IntegrationMode } from "@teamwise/contracts";
@@ -47,11 +48,17 @@ const envSchema = z.object({
   ),
   JIRA_BASE_URL: optionalBaseUrl,
   JIRA_TOKEN: optionalString,
+  JIRA_QA_FIELD: optionalString,
   GITLAB_BASE_URL: optionalBaseUrl,
   GITLAB_TOKEN: optionalString,
   LLM_BASE_URL: optionalBaseUrl,
   LLM_API_KEY: optionalString,
   LLM_DEFAULT_MODEL: optionalString,
+  LLM_CONTEXT_TOKENS: z.preprocess(
+    blankAsUndefined,
+    z.coerce.number().int().min(4_000).optional()
+  ),
+  DATA_DIR: optionalString,
   POLLING_ENABLED: z.preprocess(
     blankAsUndefined,
     z.enum(["true", "false"]).default("true")
@@ -95,14 +102,28 @@ export type AppConfig = {
   };
   database: { url: string };
   redis: { host: string; port: number; password: string | null };
+  /**
+   * Where teamwise keeps what does not fit in the database: its clone of
+   * each Repository (ADR 0003).
+   */
+  data: { dir: string };
   /** Off: nothing is collected on a schedule, only when asked. */
   polling: { enabled: boolean };
   integrations: {
     mode: IntegrationMode;
     timeoutMs: number;
     jira: SystemConfig;
+    /**
+     * The name or ID of the Jira field that holds an issue's QA, for a Jira
+     * that names it in a way teamwise would not recognise. Null: find it.
+     */
+    jiraQaField: string | null;
     gitlab: SystemConfig;
-    llm: SystemConfig & { defaultModel: string | null };
+    llm: SystemConfig & {
+      defaultModel: string | null;
+      /** A model's context window when the gateway does not state it. */
+      contextTokens: number | null;
+    };
   };
 };
 
@@ -164,6 +185,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       port: e.REDIS_PORT,
       password: e.REDIS_PASSWORD ?? null,
     },
+    // The backend runs from apps/backend, like the .env it is beside.
+    data: { dir: path.resolve(e.DATA_DIR ?? "../../.data") },
     polling: { enabled: e.POLLING_ENABLED === "true" },
     integrations: {
       mode: e.INTEGRATION_MODE,
@@ -171,6 +194,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       jira: simulated
         ? { baseUrl: simulator.jira, token: SIMULATOR_TOKENS.jira }
         : { baseUrl: e.JIRA_BASE_URL ?? null, token: e.JIRA_TOKEN ?? null },
+      // The simulator's field is found by its name, as most will be.
+      jiraQaField: simulated ? null : (e.JIRA_QA_FIELD ?? null),
       gitlab: simulated
         ? { baseUrl: simulator.gitlab, token: SIMULATOR_TOKENS.gitlab }
         : {
@@ -182,11 +207,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
             baseUrl: simulator.llm,
             token: SIMULATOR_TOKENS.llm,
             defaultModel: SIMULATOR_DEFAULT_MODEL,
+            contextTokens: null,
           }
         : {
             baseUrl: e.LLM_BASE_URL ?? null,
             token: e.LLM_API_KEY ?? null,
             defaultModel: e.LLM_DEFAULT_MODEL ?? null,
+            contextTokens: e.LLM_CONTEXT_TOKENS ?? null,
           },
     },
   };

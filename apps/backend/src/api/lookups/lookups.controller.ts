@@ -6,12 +6,14 @@ import type {
   JiraBoardLookup,
   JiraProjectLookup,
   LlmModelLookup,
+  PeopleLookup,
 } from "@teamwise/contracts";
 
 import { API_PREFIX } from "../../common/api";
 import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
 import { JiraClient } from "../../integrations/jira/jira.client";
 import { LlmClient } from "../../integrations/llm/llm.client";
+import { PeopleLookupService } from "./people-lookup.service";
 
 /**
  * Lists from Jira, GitLab and the LLM gateway that the Settings screens offer
@@ -23,8 +25,19 @@ export class LookupsController {
   constructor(
     private readonly jira: JiraClient,
     private readonly gitlab: GitlabClient,
-    private readonly llm: LlmClient
+    private readonly llm: LlmClient,
+    private readonly peopleLookup: PeopleLookupService
   ) {}
+
+  /**
+   * People in Jira and GitLab matching a name or username, for adding a
+   * Member. Unlike the other lookups this answers even when a system fails,
+   * since the other one may still have found the person.
+   */
+  @Get("people")
+  people(@Query("search") search?: string): Promise<PeopleLookup> {
+    return this.peopleLookup.search(search ?? "");
+  }
 
   @Get("gitlab/projects")
   async gitlabProjects(

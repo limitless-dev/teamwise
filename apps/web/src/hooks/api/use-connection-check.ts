@@ -35,6 +35,8 @@ export function useRunConnectionCheck() {
       queryClient.setQueryData(latestKey, report);
       // A passing sign-in may have changed who "me" is.
       void queryClient.invalidateQueries({ queryKey: ["identity"] });
+      // What it could read is no longer "not confirmed".
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
 }

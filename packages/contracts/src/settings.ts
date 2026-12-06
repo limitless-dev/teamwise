@@ -22,10 +22,12 @@ export const pollingSettingsSchema = z.object({
   gaps: seconds,
   /** Release tags. */
   releases: seconds,
-  /** Coverage from the coverage branch. */
+  /** Test reports and coverage from the coverage branch. */
   coverage: seconds,
   /** Vulnerabilities per Package. */
   vulnerabilities: seconds,
+  /** Each Repository's history, fetched into teamwise's own clone. */
+  code: seconds,
 });
 export type PollingSettings = z.infer<typeof pollingSettingsSchema>;
 export type PollingKind = keyof PollingSettings;
@@ -36,6 +38,23 @@ export const thresholdSettingsSchema = z.object({
   staleMergeRequestDays: days,
   /** A sprint issue whose status has not changed for this long is stalled. */
   stalledIssueDays: days,
+  /** How far back the history of the code is read for the Findings. */
+  codeWindowDays: z
+    .number()
+    .int("Use whole days")
+    .min(30, "At least 30 days")
+    .max(730, "At most two years"),
+  /** A file changed at least this often in that time is a hotspot. */
+  hotspotChanges: z.number().int().min(2).max(500),
+  /** A file with at least this many TODO and FIXME notes is listed. */
+  markerCount: z.number().int().min(1).max(200),
+  /**
+   * An Area has a single owner when one person still here holds at least
+   * this share of what those still here know of it, in percent, ...
+   */
+  ownerSharePercent: z.number().int().min(50).max(100),
+  /** ... and nobody else holds this much. Below it, a share is not Knowledge. */
+  secondSharePercent: z.number().int().min(1).max(49),
 });
 export type ThresholdSettings = z.infer<typeof thresholdSettingsSchema>;
 
@@ -65,10 +84,16 @@ export const DEFAULT_SETTINGS: Settings = {
     releases: 900,
     coverage: 900,
     vulnerabilities: 1800,
+    code: 3600,
   },
   thresholds: {
     staleMergeRequestDays: 3,
     stalledIssueDays: 3,
+    codeWindowDays: 365,
+    hotspotChanges: 8,
+    markerCount: 5,
+    ownerSharePercent: 70,
+    secondSharePercent: 15,
   },
   defaultCoverageBranch: "develop",
   aiModel: null,
@@ -114,12 +139,19 @@ export const POLLING_KINDS: ReadonlyArray<{
   },
   {
     kind: "coverage",
-    label: "Coverage",
-    description: "The coverage figure from each Repository's coverage branch.",
+    label: "Tests and coverage",
+    description:
+      "Test results, their timing and the coverage figure from each Repository's coverage branch.",
   },
   {
     kind: "vulnerabilities",
     label: "Vulnerabilities",
     description: "GitLab's vulnerability report for each Repository.",
+  },
+  {
+    kind: "code",
+    label: "Code history",
+    description:
+      "Each Repository's history, fetched into teamwise's own clone for the Insights.",
   },
 ];

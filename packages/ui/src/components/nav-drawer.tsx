@@ -256,9 +256,10 @@ function NavDrawerList({ className, ...props }: React.ComponentProps<"ul">) {
 
 // A navigation row: 36 high or taller when its label wraps, with a rounded
 // bar on its leading edge. The bar is grey on hover, dark while pressed and
-// brand on the current page, whose row is also filled and set in brand text.
+// brand on the current page, whose row is also filled and set in brand text
+// and looks the same hovered or pressed.
 const ROW =
-  "group/nav-row text-sidebar-foreground hover:bg-sidebar-accent active:bg-sidebar-pressed hover:before:bg-sidebar-indicator active:before:bg-heading data-active:bg-sidebar-pressed data-active:text-sidebar-primary data-active:before:bg-sidebar-primary data-active:hover:bg-sidebar-pressed data-active:hover:before:bg-sidebar-primary aria-disabled:text-disabled-foreground focus-visible:focus-ring-inset relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm py-2 pe-4 text-start text-sm outline-none transition-colors before:absolute before:start-0 before:top-1/2 before:h-6 before:w-1.5 before:-translate-y-1/2 before:rounded-full aria-disabled:pointer-events-none aria-disabled:before:hidden [&_svg]:size-4 [&_svg]:shrink-0";
+  "group/nav-row text-sidebar-foreground hover:bg-sidebar-accent active:bg-sidebar-pressed hover:before:bg-sidebar-indicator active:before:bg-heading data-active:bg-sidebar-pressed data-active:text-sidebar-primary data-active:before:bg-sidebar-primary data-active:hover:bg-sidebar-pressed data-active:hover:before:bg-sidebar-primary data-active:active:before:bg-sidebar-primary aria-disabled:text-disabled-foreground focus-visible:focus-ring-inset relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm py-2 pe-4 text-start text-sm outline-none transition-colors before:absolute before:start-0 before:top-1/2 before:h-6 before:w-1.5 before:-translate-y-1/2 before:rounded-full aria-disabled:pointer-events-none aria-disabled:before:hidden [&_svg]:size-4 [&_svg]:shrink-0";
 
 /** A first-level page. Pass `render` to make it a router link. */
 function NavDrawerItem({

@@ -1,19 +1,23 @@
 import type { SystemConfig } from "../../config/config";
-import { IntegrationHttp } from "../http/integration-http";
+import { IntegrationHttp, pathBelow } from "../http/integration-http";
 import {
   JIRA_ISSUE_FIELDS,
+  JIRA_WORK_FIELDS,
   jiraBoardPageSchema,
   jiraBoardSchema,
   jiraCommentPageSchema,
   jiraCreatedCommentSchema,
+  jiraCreatedIssueSchema,
   jiraFieldListSchema,
   jiraNoContentSchema,
+  jiraPermissionsSchema,
   jiraProjectListSchema,
   jiraProjectSchema,
   jiraSearchSchema,
   jiraServerInfoSchema,
   jiraSprintPageSchema,
   jiraTransitionsSchema,
+  jiraUserListSchema,
   jiraUserSchema,
   jiraVersionListSchema,
   type JiraIssue,
@@ -31,8 +35,10 @@ export type JiraClientOptions = SystemConfig & {
  */
 export class JiraClient {
   readonly http: IntegrationHttp;
+  private readonly baseUrl: string | null;
 
   constructor(options: JiraClientOptions) {
+    this.baseUrl = options.baseUrl;
     this.http = new IntegrationHttp({
       system: "jira",
       baseUrl: options.baseUrl,
@@ -57,6 +63,41 @@ export class JiraClient {
       path: "/rest/api/2/myself",
       schema: jiraUserSchema,
     });
+  }
+
+  /**
+   * Active people whose username, name or e-mail address matches `query`.
+   * Jira decides how it matches; teamwise only passes the text on.
+   */
+  searchUsers(options: { query: string; maxResults?: number }) {
+    return this.http.request({
+      path: "/rest/api/2/user/search",
+      query: { username: options.query, maxResults: options.maxResults ?? 20 },
+      schema: jiraUserListSchema,
+    });
+  }
+
+  /** One person by username. Jira answers 404 when there is no such user. */
+  getUser(username: string) {
+    return this.http.request({
+      path: "/rest/api/2/user",
+      query: { username },
+      schema: jiraUserSchema,
+    });
+  }
+
+  /**
+   * Where an avatar address from a Jira answer sits below the base URL, or
+   * null when Jira points somewhere else (Gravatar, another host name), which
+   * teamwise does not read.
+   */
+  avatarPath(url: string): string | null {
+    return pathBelow(this.baseUrl, url);
+  }
+
+  /** The picture at a path from `avatarPath`, read with the token. */
+  readAvatar(path: string) {
+    return this.http.image({ path, maxBytes: 2_000_000 });
   }
 
   searchIssues(options: {
@@ -92,6 +133,19 @@ export class JiraClient {
       path: `/rest/api/2/project/${encodeURIComponent(key)}`,
       schema: jiraProjectSchema,
     });
+  }
+
+  /** Whether the token's user may create issues in a project. */
+  async mayCreateIssues(projectKey: string) {
+    const response = await this.http.request({
+      path: "/rest/api/2/mypermissions",
+      query: { projectKey, permissions: "CREATE_ISSUES" },
+      schema: jiraPermissionsSchema,
+    });
+    return {
+      ...response,
+      data: response.data.permissions.CREATE_ISSUES?.havePermission ?? false,
+    };
   }
 
   listVersions(projectKey: string) {
@@ -173,17 +227,65 @@ export class JiraClient {
    */
   listBoardIssues(
     boardId: number | string,
-    options: { jql?: string; maxResults?: number } = {}
+    options: {
+      jql?: string;
+      maxResults?: number;
+      fields?: readonly string[];
+    } = {}
   ) {
     return this.http.request({
       path: `/rest/agile/1.0/board/${encodeURIComponent(String(boardId))}/issue`,
       query: {
         jql: options.jql,
         maxResults: options.maxResults ?? 100,
-        fields: JIRA_ISSUE_FIELDS.join(","),
+        fields: (options.fields ?? JIRA_ISSUE_FIELDS).join(","),
       },
       schema: jiraSearchSchema,
     });
+  }
+
+  /**
+   * One page of a scrum board's Backlog: its open issues that are in no
+   * active or future sprint, in the order the board ranks them.
+   */
+  listBacklog(
+    boardId: number | string,
+    options: {
+      maxResults?: number;
+      startAt?: number;
+      fields?: readonly string[];
+    } = {}
+  ) {
+    return this.http.request({
+      path: `/rest/agile/1.0/board/${encodeURIComponent(String(boardId))}/backlog`,
+      query: {
+        maxResults: options.maxResults ?? 50,
+        startAt: options.startAt,
+        fields: (options.fields ?? JIRA_WORK_FIELDS).join(","),
+      },
+      schema: jiraSearchSchema,
+    });
+  }
+
+  /** A board's Backlog page by page, up to `limit`; `total` is Jira's count. */
+  async readBacklog(
+    boardId: number | string,
+    options: { fields?: readonly string[]; limit?: number } = {}
+  ): Promise<{ issues: JiraIssue[]; total: number }> {
+    const limit = options.limit ?? 200;
+    const issues: JiraIssue[] = [];
+    let total = 0;
+    while (issues.length < limit) {
+      const page = await this.listBacklog(boardId, {
+        fields: options.fields,
+        startAt: issues.length,
+        maxResults: Math.min(100, limit - issues.length),
+      });
+      total = page.data.total;
+      issues.push(...page.data.issues);
+      if (page.data.issues.length === 0 || issues.length >= total) break;
+    }
+    return { issues, total };
   }
 
   /** Every field Jira knows, used to find custom ones such as story points. */
@@ -213,6 +315,28 @@ export class JiraClient {
     });
   }
 
+  /** A new issue. Jira checks the fields against the project's create screen. */
+  createIssue(issue: {
+    projectKey: string;
+    issueType: string;
+    summary: string;
+    description: string;
+  }) {
+    return this.http.request({
+      method: "POST",
+      path: "/rest/api/2/issue",
+      body: {
+        fields: {
+          project: { key: issue.projectKey },
+          issuetype: { name: issue.issueType },
+          summary: issue.summary,
+          description: issue.description,
+        },
+      },
+      schema: jiraCreatedIssueSchema,
+    });
+  }
+
   transitionIssue(issueKey: string, transitionId: string) {
     return this.http.request({
       method: "POST",
@@ -228,6 +352,36 @@ export class JiraClient {
       method: "PUT",
       path: `/rest/api/2/issue/${encodeURIComponent(issueKey)}/assignee`,
       body: { name: username },
+      schema: jiraNoContentSchema,
+    });
+  }
+
+  /** Sets fields of one issue, e.g. its QA. Jira checks each against the issue's edit screen. */
+  setIssueFields(issueKey: string, fields: Record<string, unknown>) {
+    return this.http.request({
+      method: "PUT",
+      path: `/rest/api/2/issue/${encodeURIComponent(issueKey)}`,
+      body: { fields },
+      schema: jiraNoContentSchema,
+    });
+  }
+
+  /** Moves up to 50 issues into an active or future sprint. */
+  moveToSprint(sprintId: number, issueKeys: string[]) {
+    return this.http.request({
+      method: "POST",
+      path: `/rest/agile/1.0/sprint/${sprintId}/issue`,
+      body: { issues: issueKeys },
+      schema: jiraNoContentSchema,
+    });
+  }
+
+  /** Takes up to 50 issues out of their sprint, back to the Backlog. */
+  moveToBacklog(issueKeys: string[]) {
+    return this.http.request({
+      method: "POST",
+      path: "/rest/agile/1.0/backlog/issue",
+      body: { issues: issueKeys },
       schema: jiraNoContentSchema,
     });
   }

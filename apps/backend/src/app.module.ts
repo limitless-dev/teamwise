@@ -3,9 +3,12 @@ import { DynamicModule, Module } from "@nestjs/common";
 import { ActionsModule } from "./api/actions/actions.module";
 import { AiModule } from "./api/ai/ai.module";
 import { AppInfoModule } from "./api/app-info/app-info.module";
+import { AvatarsModule } from "./api/avatars/avatars.module";
+import { CommentsModule } from "./api/comments/comments.module";
 import { ConnectionCheckModule } from "./api/connection-check/connection-check.module";
 import { DashboardsModule } from "./api/dashboards/dashboards.module";
 import { HealthController } from "./api/health/health.controller";
+import { InsightsModule } from "./api/insights/insights.module";
 import { LookupsModule } from "./api/lookups/lookups.module";
 import { MembersModule } from "./api/members/members.module";
 import { ProjectsModule } from "./api/projects/projects.module";
@@ -38,9 +41,12 @@ export class AppModule {
         MembersModule,
         ProjectsModule,
         LookupsModule,
+        AvatarsModule,
         CollectModule,
         DashboardsModule,
+        InsightsModule,
         ActionsModule,
+        CommentsModule,
         AiModule,
       ],
       controllers: [HealthController],

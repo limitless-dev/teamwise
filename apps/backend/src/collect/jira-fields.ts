@@ -1,0 +1,102 @@
+import { Inject, Injectable } from "@nestjs/common";
+
+import type { AppConfig } from "../config/config";
+import { APP_CONFIG } from "../config/config.module";
+import { JiraClient } from "../integrations/jira/jira.client";
+import type { JiraFieldList } from "../integrations/jira/jira.schemas";
+
+/**
+ * The custom fields teamwise reads. Jira gives each a different ID on every
+ * instance, so they are found by name; one that is not there is null.
+ */
+export type JiraCustomFields = {
+  points: string | null;
+  flagged: string | null;
+  /** `many`: the field holds a list of people rather than one. */
+  qa: { id: string; name: string; many: boolean } | null;
+};
+
+export const NO_CUSTOM_FIELDS: JiraCustomFields = {
+  points: null,
+  flagged: null,
+  qa: null,
+};
+
+/** Names a QA field goes by when the .env does not say which one it is. */
+const QA_NAMES = [
+  /^qa$/i,
+  /^qa\b/i,
+  /\bqa\b/i,
+  /^tester$/i,
+  /\btester\b/i,
+  /\btested by\b/i,
+  /\bquality\b/i,
+];
+
+type Field = JiraFieldList[number];
+
+const holdsPeople = (field: Field) =>
+  // An older Jira may not describe its fields; the name then has to do.
+  !field.schema ||
+  field.schema.type === "user" ||
+  (field.schema.type === "array" && field.schema.items === "user");
+
+/**
+ * Picks the custom fields out of Jira's field list. `qaField` is the name or
+ * ID the .env gives for the QA field; without it, the first user field with
+ * a name such as "QA" or "Tester" is taken.
+ */
+export function pickCustomFields(
+  list: JiraFieldList,
+  qaField: string | null
+): JiraCustomFields {
+  const custom = list.filter((field) => field.custom);
+  const byName = (name: RegExp) =>
+    custom.find((field) => name.test(field.name));
+
+  const wanted = qaField?.trim().toLowerCase();
+  const qa = wanted
+    ? custom.find(
+        (field) =>
+          field.id.toLowerCase() === wanted ||
+          field.name.toLowerCase() === wanted
+      )
+    : QA_NAMES.map((name) =>
+        custom.find((field) => name.test(field.name) && holdsPeople(field))
+      ).find((field) => field !== undefined);
+
+  return {
+    points: (byName(/^story points?$/i) ?? byName(/story point/i))?.id ?? null,
+    flagged: byName(/^flagged$/i)?.id ?? null,
+    qa: qa
+      ? { id: qa.id, name: qa.name, many: qa.schema?.type === "array" }
+      : null,
+  };
+}
+
+const CACHE_MS = 60 * 60_000;
+
+/** Jira's custom fields, asked for once an hour. */
+@Injectable()
+export class JiraFields {
+  private cached: { at: number; fields: JiraCustomFields } | null = null;
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly jira: JiraClient
+  ) {}
+
+  /** Throws what the read of Jira's field list throws. */
+  async find(): Promise<JiraCustomFields> {
+    if (this.cached && Date.now() - this.cached.at < CACHE_MS) {
+      return this.cached.fields;
+    }
+    const list = await this.jira.listFields();
+    const fields = pickCustomFields(
+      list.data,
+      this.config.integrations.jiraQaField
+    );
+    this.cached = { at: Date.now(), fields };
+    return fields;
+  }
+}

@@ -19,6 +19,7 @@ import type {
 } from "@teamwise/contracts";
 
 import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
+import type { GitlabProject } from "../../integrations/gitlab/gitlab.schemas";
 import { IntegrationError } from "../../integrations/http/integration-error";
 import { JiraClient } from "../../integrations/jira/jira.client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
@@ -48,6 +49,22 @@ function unverified(what: string, error: IntegrationError) {
         : `${what} could not be checked: ${error.message}`,
   });
 }
+
+/** What a successful read of the GitLab project settles about a Repository. */
+const confirmedRepository = (project: GitlabProject) => ({
+  gitlabProjectId: project.id,
+  // GitLab's own spelling of the path (it matches case-insensitively).
+  gitlabPath: project.path_with_namespace,
+  name: project.name,
+  webUrl: project.web_url,
+  defaultBranch: project.default_branch ?? null,
+  verifiedAt: new Date(),
+});
+
+const jiraSourceLabel = (kind: "PROJECT" | "BOARD", externalId: string) =>
+  kind === "PROJECT"
+    ? `Jira project "${externalId}"`
+    : `Jira board ${externalId}`;
 
 @Injectable()
 export class ProjectsService {
@@ -165,17 +182,43 @@ export class ProjectsService {
     } catch (error) {
       if (!(error instanceof IntegrationError)) throw error;
       if (!data.allowUnverified) {
-        throw unverified(
-          data.kind === "PROJECT"
-            ? `Jira project "${externalId}"`
-            : `Jira board ${externalId}`,
-          error
-        );
+        throw unverified(jiraSourceLabel(data.kind, externalId), error);
       }
     }
 
     const row = await this.prisma.jiraSource.create({
       data: { projectId, kind: data.kind, externalId, name, verifiedAt },
+    });
+    return toJiraSource(row);
+  }
+
+  /**
+   * Asks Jira about a saved Jira Source again. One saved while Jira could
+   * not confirm it has no other way to become confirmed short of a whole
+   * connection check.
+   */
+  async recheckJiraSource(id: string): Promise<JiraSource> {
+    const source = await this.prisma.jiraSource.findUnique({ where: { id } });
+    if (!source) {
+      throw new NotFoundException("That Jira Source no longer exists.");
+    }
+    try {
+      const response =
+        source.kind === "PROJECT"
+          ? await this.jira.getProject(source.externalId)
+          : await this.jira.getBoard(source.externalId);
+      return await this.jiraSourceConfirmed(id, response.data.name);
+    } catch (error) {
+      if (!(error instanceof IntegrationError)) throw error;
+      throw unverified(jiraSourceLabel(source.kind, source.externalId), error);
+    }
+  }
+
+  /** Records that Jira answered for this Jira Source, and the name it gave. */
+  async jiraSourceConfirmed(id: string, name: string): Promise<JiraSource> {
+    const row = await this.prisma.jiraSource.update({
+      where: { id },
+      data: { name, verifiedAt: new Date() },
     });
     return toJiraSource(row);
   }
@@ -193,25 +236,10 @@ export class ProjectsService {
     await this.assertProject(projectId);
     const gitlabPath = data.gitlabPath.replace(/^\/+|\/+$/g, "");
 
-    let remote: {
-      gitlabProjectId: number;
-      gitlabPath: string;
-      name: string;
-      webUrl: string;
-      defaultBranch: string | null;
-      verifiedAt: Date;
-    } | null = null;
+    let remote: ReturnType<typeof confirmedRepository> | null = null;
     try {
       const { data: project } = await this.gitlab.getProject(gitlabPath);
-      remote = {
-        gitlabProjectId: project.id,
-        // GitLab's own spelling of the path (it matches case-insensitively).
-        gitlabPath: project.path_with_namespace,
-        name: project.name,
-        webUrl: project.web_url,
-        defaultBranch: project.default_branch ?? null,
-        verifiedAt: new Date(),
-      };
+      remote = confirmedRepository(project);
     } catch (error) {
       if (!(error instanceof IntegrationError)) throw error;
       if (!data.allowUnverified) {
@@ -243,6 +271,42 @@ export class ProjectsService {
     const row = await this.prisma.repository.update({
       where: { id },
       data,
+      include: repositoryInclude,
+    });
+    return toRepository(row);
+  }
+
+  /**
+   * Asks GitLab about a saved Repository again. One saved while GitLab
+   * could not confirm it is missing its GitLab ID, link and default branch
+   * until this succeeds.
+   */
+  async recheckRepository(id: string): Promise<Repository> {
+    const repository = await this.prisma.repository.findUnique({
+      where: { id },
+    });
+    if (!repository) {
+      throw new NotFoundException("That Repository no longer exists.");
+    }
+    try {
+      const { data: project } = await this.gitlab.getProject(
+        repository.gitlabProjectId ?? repository.gitlabPath
+      );
+      return await this.repositoryConfirmed(id, project);
+    } catch (error) {
+      if (!(error instanceof IntegrationError)) throw error;
+      throw unverified(`GitLab repository "${repository.gitlabPath}"`, error);
+    }
+  }
+
+  /** Records that GitLab answered for this Repository, and what it said. */
+  async repositoryConfirmed(
+    id: string,
+    project: GitlabProject
+  ): Promise<Repository> {
+    const row = await this.prisma.repository.update({
+      where: { id },
+      data: confirmedRepository(project),
       include: repositoryInclude,
     });
     return toRepository(row);

@@ -29,6 +29,45 @@ export type IntegrationResponse<T> = {
   endpoint: string;
 };
 
+/** A read of a picture rather than of JSON: its bytes are the data. */
+export type IntegrationImageRequest = {
+  /** Path below the base URL, starting with a slash; may carry a query. */
+  path: string;
+  /** A larger picture fails as "unexpected_shape". */
+  maxBytes?: number;
+  timeoutMs?: number;
+};
+
+export type IntegrationImage = {
+  bytes: Uint8Array;
+  /** The picture's media type, such as "image/png". */
+  contentType: string;
+};
+
+/**
+ * The address of something on the system at `baseUrl`, as a path below that
+ * base URL. Null when it lives anywhere else, so credentials are only ever
+ * sent to the configured system.
+ */
+export function pathBelow(baseUrl: string | null, url: string): string | null {
+  if (!baseUrl) return null;
+  let base: URL;
+  let target: URL;
+  try {
+    base = new URL(baseUrl);
+    target = new URL(url, `${baseUrl}/`);
+  } catch {
+    return null;
+  }
+  if (target.origin !== base.origin) return null;
+  const prefix = base.pathname.replace(/\/+$/, "");
+  const below =
+    target.pathname === prefix || target.pathname.startsWith(`${prefix}/`);
+  if (!below) return null;
+  const path = target.pathname.slice(prefix.length);
+  return path.length > 1 ? `${path}${target.search}` : null;
+}
+
 export type IntegrationHttpOptions = {
   system: IntegrationSystem;
   baseUrl: string | null;
@@ -102,6 +141,121 @@ export class IntegrationHttp {
   async request<T>(
     request: IntegrationRequest<T>
   ): Promise<IntegrationResponse<T>> {
+    const { response, endpoint, fail, name } = await this.send(
+      request,
+      "application/json"
+    );
+    const status = response.status;
+
+    const text = await response.text();
+    let json: unknown;
+    try {
+      // A write often answers 204 with no body; that reads as null, which
+      // only a schema expecting nothing accepts.
+      json = text.trim() === "" ? null : JSON.parse(text);
+    } catch {
+      const contentType =
+        response.headers.get("content-type") ?? "unknown type";
+      throw fail(
+        "unexpected_shape",
+        `${name} answered with something that is not JSON (${contentType}), often a login or error page.`,
+        { httpStatus: status, detail: excerpt(text, 200) || null }
+      );
+    }
+
+    const parsed = request.schema.safeParse(json);
+    if (!parsed.success) {
+      const problems = parsed.error.issues
+        .slice(0, 8)
+        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+        .join("; ");
+      throw fail(
+        "unexpected_shape",
+        `${name} answered, but not in the shape teamwise expects.`,
+        { httpStatus: status, detail: problems }
+      );
+    }
+
+    return {
+      data: parsed.data,
+      httpStatus: status,
+      headers: response.headers,
+      endpoint,
+    };
+  }
+
+  /**
+   * Reads a picture, such as a person's avatar. What a schema is to a JSON
+   * read, the media type and the size limit are here: anything that is not
+   * a picture, or is too large, fails as "unexpected_shape".
+   */
+  async image(
+    request: IntegrationImageRequest
+  ): Promise<IntegrationResponse<IntegrationImage>> {
+    const { response, endpoint, fail, name } = await this.send(
+      request,
+      "image/*"
+    );
+    const status = response.status;
+    const maxBytes = request.maxBytes ?? 2_000_000;
+    const tooLarge = (size: number) =>
+      fail(
+        "unexpected_shape",
+        `${name} answered with a picture larger than teamwise accepts.`,
+        {
+          httpStatus: status,
+          detail: `${size} bytes; the limit is ${maxBytes}.`,
+        }
+      );
+
+    const contentType = (response.headers.get("content-type") ?? "")
+      .split(";")[0]!
+      .trim()
+      .toLowerCase();
+    if (!contentType.startsWith("image/")) {
+      const text = await response.text().catch(() => "");
+      throw fail(
+        "unexpected_shape",
+        `${name} answered with something that is not a picture (${contentType || "unknown type"}), often a login or error page.`,
+        { httpStatus: status, detail: excerpt(text, 200) || null }
+      );
+    }
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel();
+      throw tooLarge(declared);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw tooLarge(bytes.byteLength);
+    if (bytes.byteLength === 0) {
+      throw fail(
+        "unexpected_shape",
+        `${name} answered with an empty picture.`,
+        {
+          httpStatus: status,
+        }
+      );
+    }
+
+    return {
+      data: { bytes, contentType },
+      httpStatus: status,
+      headers: response.headers,
+      endpoint,
+    };
+  }
+
+  /**
+   * Sends one request and answers with the response only when the system
+   * said yes; every other outcome is thrown as an IntegrationError.
+   */
+  private async send(
+    request: Pick<
+      IntegrationRequest<unknown>,
+      "method" | "path" | "query" | "body" | "timeoutMs"
+    >,
+    accept: string
+  ) {
     const { system, baseUrl, authHeaders } = this.options;
     const timeoutMs = request.timeoutMs ?? this.options.timeoutMs;
     const method = request.method ?? "GET";
@@ -137,7 +291,7 @@ export class IntegrationHttp {
         {
           method,
           headers: {
-            Accept: "application/json",
+            Accept: accept,
             ...(request.body === undefined
               ? {}
               : { "Content-Type": "application/json" }),
@@ -233,40 +387,6 @@ export class IntegrationHttp {
       );
     }
 
-    const text = await response.text();
-    let json: unknown;
-    try {
-      // A write often answers 204 with no body; that reads as null, which
-      // only a schema expecting nothing accepts.
-      json = text.trim() === "" ? null : JSON.parse(text);
-    } catch {
-      const contentType =
-        response.headers.get("content-type") ?? "unknown type";
-      throw fail(
-        "unexpected_shape",
-        `${name} answered with something that is not JSON (${contentType}), often a login or error page.`,
-        { httpStatus: status, detail: excerpt(text, 200) || null }
-      );
-    }
-
-    const parsed = request.schema.safeParse(json);
-    if (!parsed.success) {
-      const problems = parsed.error.issues
-        .slice(0, 8)
-        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
-        .join("; ");
-      throw fail(
-        "unexpected_shape",
-        `${name} answered, but not in the shape teamwise expects.`,
-        { httpStatus: status, detail: problems }
-      );
-    }
-
-    return {
-      data: parsed.data,
-      httpStatus: status,
-      headers: response.headers,
-      endpoint,
-    };
+    return { response, endpoint, fail, name };
   }
 }

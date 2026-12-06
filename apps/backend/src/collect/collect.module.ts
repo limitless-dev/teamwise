@@ -3,9 +3,10 @@ import { Global, Module } from "@nestjs/common";
 import { AppInfoModule } from "../api/app-info/app-info.module";
 import { SettingsModule } from "../api/settings/settings.module";
 import { AttentionCollector } from "./attention.collector";
-import { CoverageCollector } from "./coverage.collector";
+import { CodeCollector } from "./code.collector";
 import { GapsCollector } from "./gaps.collector";
 import { IssueLookupService } from "./issue-lookup.service";
+import { JiraFields } from "./jira-fields";
 import { JiraLinks } from "./jira-links";
 import { KnownIssueKeys } from "./known-issue-keys";
 import { MergeRequestsCollector } from "./merge-requests.collector";
@@ -14,6 +15,7 @@ import { RefreshService } from "./refresh.service";
 import { ReleasesCollector } from "./releases.collector";
 import { SnapshotStore } from "./snapshot.store";
 import { SprintsCollector } from "./sprints.collector";
+import { TestsCollector } from "./tests.collector";
 import { VulnerabilitiesCollector } from "./vulnerabilities.collector";
 
 /**
@@ -26,6 +28,7 @@ import { VulnerabilitiesCollector } from "./vulnerabilities.collector";
   providers: [
     SnapshotStore,
     JiraLinks,
+    JiraFields,
     IssueLookupService,
     KnownIssueKeys,
     AttentionCollector,
@@ -34,10 +37,18 @@ import { VulnerabilitiesCollector } from "./vulnerabilities.collector";
     SprintsCollector,
     GapsCollector,
     ReleasesCollector,
-    CoverageCollector,
+    TestsCollector,
     VulnerabilitiesCollector,
+    CodeCollector,
     RefreshService,
   ],
-  exports: [SnapshotStore, JiraLinks, IssueLookupService, RefreshService],
+  exports: [
+    SnapshotStore,
+    JiraLinks,
+    JiraFields,
+    IssueLookupService,
+    KnownIssueKeys,
+    RefreshService,
+  ],
 })
 export class CollectModule {}

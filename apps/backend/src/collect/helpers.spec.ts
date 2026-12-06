@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { JiraSourceWork, SprintIssue } from "@teamwise/contracts";
+import {
+  DEFAULT_SETTINGS,
+  type JiraSourceWork,
+  type SprintIssue,
+} from "@teamwise/contracts";
 
-import { enrichSources } from "../api/dashboards/sprint-enrichment";
+import {
+  enrichSources,
+  withoutRepeats,
+} from "../api/dashboards/sprint-enrichment";
 import { IntegrationError } from "../integrations/http/integration-error";
 import { toGapSide } from "./gaps.collector";
 import { issueKeyFinder, mergeRequestReference, ProblemLog } from "./helpers";
@@ -144,6 +151,10 @@ describe("enrichSources", () => {
     priority: null,
     assignee: username ? { username, displayName: username } : null,
     memberId: null,
+    qa: null,
+    qaMemberId: null,
+    parentKey: null,
+    links: [],
     points: null,
     updatedAt: "2026-12-09T00:00:00Z",
     statusChangedAt,
@@ -174,7 +185,7 @@ describe("enrichSources", () => {
         ]),
       ],
       [],
-      { stalledIssueDays: 3, staleMergeRequestDays: 3 },
+      { ...DEFAULT_SETTINGS.thresholds, stalledIssueDays: 3 },
       now
     );
 
@@ -194,7 +205,7 @@ describe("enrichSources", () => {
           gitlabUsername: null,
         },
       ],
-      { stalledIssueDays: 3, staleMergeRequestDays: 3 },
+      { ...DEFAULT_SETTINGS.thresholds, stalledIssueDays: 3 },
       now
     );
 
@@ -290,5 +301,96 @@ describe("mergeRequestReference", () => {
         42
       )
     ).toBe("group/sub/repo!42");
+  });
+});
+
+describe("withoutRepeats", () => {
+  const sprint = (id: number) => ({
+    id,
+    name: `Sprint ${id}`,
+    state: "active",
+    startDate: null,
+    endDate: null,
+    goal: null,
+    issues: [],
+    issueTally: { todo: 0, inProgress: 0, done: 0 },
+    pointTally: null,
+  });
+  const upcoming = (id: number) => ({
+    id,
+    name: `Sprint ${id}`,
+    startDate: null,
+    endDate: null,
+    issues: [],
+  });
+  const board = (
+    boardId: number,
+    active: number[],
+    next: number[] = []
+  ): JiraSourceWork["boards"][number] => ({
+    boardId,
+    boardName: `Board ${boardId}`,
+    boardType: "scrum",
+    activeSprints: active.map(sprint),
+    upcomingSprints: next.map(upcoming),
+    openIssues: [],
+    backlog: [],
+    backlogTotal: 0,
+  });
+  const source = (
+    jiraSourceId: string,
+    boards: JiraSourceWork["boards"]
+  ): JiraSourceWork => ({
+    jiraSourceId,
+    kind: "PROJECT",
+    externalId: "ATLAS",
+    name: "Atlas",
+    boards,
+    openIssues: [],
+    problem: null,
+  });
+  const shape = (sources: JiraSourceWork[]) =>
+    sources.map((s) =>
+      s.boards.map((b) => ({
+        board: b.boardId,
+        active: b.activeSprints.map((x) => x.id),
+        next: b.upcomingSprints.map((x) => x.id),
+      }))
+    );
+
+  it("shows a sprint that two boards list under the first board only", () => {
+    const result = withoutRepeats([
+      source("a", [board(12, [42], [43]), board(13, [42, 50], [43])]),
+    ]);
+
+    expect(shape(result)).toEqual([
+      [
+        { board: 12, active: [42], next: [43] },
+        { board: 13, active: [50], next: [] },
+      ],
+    ]);
+  });
+
+  it("drops a board that has nothing but sprints already shown", () => {
+    const result = withoutRepeats([
+      source("a", [board(12, [42], [43]), board(13, [42], [43])]),
+    ]);
+
+    expect(shape(result)).toEqual([[{ board: 12, active: [42], next: [43] }]]);
+  });
+
+  it("keeps a board that has no sprints at all, and repeats across sources", () => {
+    const result = withoutRepeats([
+      source("a", [board(12, [42]), board(14, [])]),
+      source("b", [board(12, [42]), board(13, [42])]),
+    ]);
+
+    expect(shape(result)).toEqual([
+      [
+        { board: 12, active: [42], next: [] },
+        { board: 14, active: [], next: [] },
+      ],
+      [],
+    ]);
   });
 });

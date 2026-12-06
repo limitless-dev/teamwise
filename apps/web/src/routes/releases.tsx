@@ -13,12 +13,11 @@ import {
 } from "@teamwise/ui";
 
 import { releasesQueryOptions, useReleases } from "@/hooks/api/use-dashboards";
-import { FreshnessBar } from "@/components/dashboard/freshness-bar";
 import { ProjectHeading } from "@/components/dashboard/markers";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 import { JiraVersionsCard } from "@/components/releases/jira-versions-card";
-import { ReleaseTotals } from "@/components/releases/release-totals";
+import { ReleaseStatistics } from "@/components/releases/release-statistics";
 import { RepositoryReleasesCard } from "@/components/releases/repository-releases-card";
 
 function ReleasesPage() {
@@ -32,8 +31,10 @@ function ReleasesPage() {
 
   return (
     <Page
+      className="max-w-6xl"
       title="Releases"
       description="A Release is a tag on a Repository, created when the team ships to production. Teamwise counts the tags in GitLab; it cannot see production itself."
+      freshness={view?.freshness}
     >
       {releases.isError ? (
         <QueryError
@@ -42,15 +43,15 @@ function ReleasesPage() {
         />
       ) : null}
 
-      {view ? <FreshnessBar freshness={view.freshness} /> : null}
-
       {releases.isPending ? (
         <div className="flex flex-col gap-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            <Skeleton className="h-32 w-full" />
-            <Skeleton className="h-32 w-full" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
           </div>
-          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-72 w-full" />
         </div>
       ) : !view ? null : view.projects.length === 0 ? (
         <Empty className="border border-dashed">
@@ -72,7 +73,7 @@ function ReleasesPage() {
         </Empty>
       ) : (
         <>
-          <ReleaseTotals projects={view.projects} />
+          <ReleaseStatistics projects={view.projects} />
           {view.projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
               <ProjectHeading name={project.projectName} />

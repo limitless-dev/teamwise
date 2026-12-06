@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import type {
-  GitlabBranchLookup,
-  GitlabProjectLookup,
-  JiraBoardLookup,
-  JiraProjectLookup,
+import {
+  PEOPLE_SEARCH_MIN_LENGTH,
+  type GitlabBranchLookup,
+  type GitlabProjectLookup,
+  type JiraBoardLookup,
+  type JiraProjectLookup,
+  type PeopleLookup,
 } from "@teamwise/contracts";
 
 import { apiClient } from "@/lib/api/client";
@@ -59,4 +61,23 @@ export const useJiraBoardLookup = (enabled: boolean) =>
       (await apiClient.get<Array<JiraBoardLookup>>("/lookups/jira/boards"))
         .data,
     enabled,
+  });
+
+/**
+ * People in Jira and GitLab matching a name or username. Too short a search
+ * asks nothing. While the next answer is on its way the last one stays, so
+ * the list does not blink with every letter.
+ */
+export const usePeopleLookup = (search: string) =>
+  useQuery({
+    ...lookup,
+    queryKey: ["lookups", "people", search],
+    queryFn: async () =>
+      (
+        await apiClient.get<PeopleLookup>("/lookups/people", {
+          params: { search },
+        })
+      ).data,
+    enabled: search.length >= PEOPLE_SEARCH_MIN_LENGTH,
+    placeholderData: keepPreviousData,
   });

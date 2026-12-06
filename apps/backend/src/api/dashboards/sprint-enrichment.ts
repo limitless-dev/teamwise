@@ -1,5 +1,6 @@
 import type {
   JiraSourceWork,
+  SourceBoard,
   SprintIssue,
   ThresholdSettings,
 } from "@teamwise/contracts";
@@ -25,13 +26,17 @@ export function enrichSources(
   );
   const stalledBefore = now - thresholds.stalledIssueDays * DAY_MS;
 
+  const memberOf = (person: SprintIssue["assignee"]) =>
+    person?.username
+      ? (memberByJira.get(person.username.toLowerCase()) ?? null)
+      : null;
+
   const enrich = (issue: SprintIssue): SprintIssue => {
     const since = issue.statusChangedAt ?? issue.updatedAt;
     return {
       ...issue,
-      memberId: issue.assignee?.username
-        ? (memberByJira.get(issue.assignee.username.toLowerCase()) ?? null)
-        : null,
+      memberId: memberOf(issue.assignee),
+      qaMemberId: memberOf(issue.qa),
       // Work that was started and then went quiet. An issue still waiting
       // to be picked up is not stalled, only not started.
       stalled:
@@ -47,7 +52,12 @@ export function enrichSources(
     boards: source.boards.map((board) => ({
       ...board,
       openIssues: board.openIssues.map(enrich),
+      backlog: board.backlog.map(enrich),
       activeSprints: board.activeSprints.map((sprint) => ({
+        ...sprint,
+        issues: sprint.issues.map(enrich),
+      })),
+      upcomingSprints: board.upcomingSprints.map((sprint) => ({
         ...sprint,
         issues: sprint.issues.map(enrich),
       })),
@@ -55,7 +65,42 @@ export function enrichSources(
   }));
 }
 
-/** Every issue being worked: active sprints, and open issues without sprints. */
+/**
+ * Shows each board and each sprint of a Project once. A board can be reached
+ * through two Jira Sources (a project key and its own board ID), and Jira
+ * lists a sprint under every board that can see it; the first place either
+ * turns up keeps it. A board left with nothing but repeats is dropped.
+ */
+export function withoutRepeats(sources: JiraSourceWork[]): JiraSourceWork[] {
+  const boardsSeen = new Set<number>();
+  const sprintsSeen = new Set<number>();
+  const fresh = <S extends { id: number }>(sprints: S[]): S[] =>
+    sprints.filter((sprint) => {
+      if (sprintsSeen.has(sprint.id)) return false;
+      sprintsSeen.add(sprint.id);
+      return true;
+    });
+
+  return sources.map((source) => ({
+    ...source,
+    boards: source.boards.flatMap((board): SourceBoard[] => {
+      if (boardsSeen.has(board.boardId)) return [];
+      boardsSeen.add(board.boardId);
+      const had = board.activeSprints.length + board.upcomingSprints.length;
+      const activeSprints = fresh(board.activeSprints);
+      const upcomingSprints = fresh(board.upcomingSprints);
+      if (had > 0 && activeSprints.length + upcomingSprints.length === 0) {
+        return [];
+      }
+      return [{ ...board, activeSprints, upcomingSprints }];
+    }),
+  }));
+}
+
+/**
+ * Every issue being worked: active sprints, and open issues without sprints.
+ * The Backlog and the sprints ahead are plans, not work under way.
+ */
 export function currentIssues(sources: JiraSourceWork[]): SprintIssue[] {
   const seen = new Map<string, SprintIssue>();
   for (const source of sources) {

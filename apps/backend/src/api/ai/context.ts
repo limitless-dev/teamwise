@@ -2,11 +2,12 @@ import type {
   AttentionView,
   EnvironmentsView,
   MergeRequestsView,
-  QualityView,
   ReleasesView,
   SprintIssue,
   SprintsView,
+  TestsView,
   TimelineView,
+  VulnerabilitiesView,
 } from "@teamwise/contracts";
 
 // Turns what the screens show into compact plain text for a model to read.
@@ -21,15 +22,21 @@ const list = (values: string[], max = 12) =>
 const section = (title: string, lines: string[]) =>
   lines.length > 0 ? [`## ${title}`, ...lines, ""] : [];
 
+const PRIORITY_WORDS = {
+  first: "do first",
+  next: "do next",
+  later: "can wait",
+} as const;
+
 export function attentionText(view: AttentionView, max = 40): string[] {
   const live = view.items.filter((item) => !item.dismissed);
   return section(
-    `Needs attention (${view.counts.personal} aimed at the lead, ${view.counts.team} in the team)`,
+    `Needs attention, most pressing first (${view.counts.personal} aimed at the lead, ${view.counts.team} in the team)`,
     live
       .slice(0, max)
       .map(
         (item) =>
-          `- [${item.scope}, ${item.kind.replace(/_/g, " ")}] ${item.reference ?? ""} "${item.title}"${item.detail ? `: ${item.detail}` : ""}${item.actor ? ` (${item.actor})` : ""}${item.occurredAt ? `, ${day(item.occurredAt)}` : ""}`
+          `- [${PRIORITY_WORDS[item.priority]}; ${item.scope}, ${item.kind.replace(/_/g, " ")}] ${item.reference ?? ""} "${item.title}"${item.detail ? `: ${item.detail}` : ""}${item.actor ? ` (${item.actor})` : ""}${item.occurredAt ? `, ${day(item.occurredAt)}` : ""}`
       )
   );
 }
@@ -153,7 +160,7 @@ export function mergeRequestsText(view: MergeRequestsView): string[] {
         .slice(0, 40)
         .map(
           (mr) =>
-            `- ${mr.reference} "${mr.title}" by ${mr.author?.name ?? "unknown"}, ${mr.sourceBranch} into ${mr.targetBranch}, updated ${day(mr.updatedAt)}${mr.draft ? ", draft" : ""}${mr.stale ? ", STALE" : ""}${mr.hasConflicts ? ", has conflicts" : ""}${mr.reviewers.length > 0 ? `, reviewers: ${list(mr.reviewers.map((r) => r.name))}` : ", no reviewer"}`
+            `- ${mr.reference} "${mr.title}" by ${mr.author?.name ?? "unknown"}, ${mr.sourceBranch} into ${mr.targetBranch}, updated ${day(mr.updatedAt)}${mr.draft ? ", draft" : ""}${mr.stale ? ", STALE" : ""}${mr.hasConflicts ? ", has conflicts" : ""}${mr.pipeline ? `, pipeline ${mr.pipeline.status}` : ""}${mr.approvals && mr.approvals.approvedBy.length > 0 ? `, approved by ${list(mr.approvals.approvedBy.map((p) => p.name))}` : ""}${mr.reviewers.length > 0 ? `, reviewers: ${list(mr.reviewers.map((r) => r.name))}` : ", no reviewer"}`
         )
     ),
     ...section(
@@ -197,38 +204,84 @@ export function timelineText(view: TimelineView, today: string): string[] {
   );
 }
 
-export function qualityText(view: QualityView): string[] {
+const duration = (seconds: number) =>
+  seconds >= 90
+    ? `${Math.round(seconds / 6) / 10} min`
+    : `${Math.round(seconds * 10) / 10} s`;
+
+export function testsText(
+  view: TestsView,
+  options: { cases?: boolean } = {}
+): string[] {
   const lines: string[] = [];
   for (const project of view.projects) {
     for (const repository of project.repositories) {
-      const { coverage, vulnerabilities: found } = repository;
+      const { coverage, tests } = repository;
       const parts: string[] = [];
+      if (tests?.tally) {
+        const { tally } = tests;
+        parts.push(
+          `${tally.total} tests on ${tests.branch} (${tally.passed} passed, ${tally.failed} failed, ${tally.skipped} skipped)${tests.testSeconds === null ? "" : `, ${duration(tests.testSeconds)} of test time`}${tests.pipeline?.seconds == null ? "" : `, pipeline ran ${duration(tests.pipeline.seconds)}`}`
+        );
+        parts.push(
+          `suites: ${list(tests.suites.map((suite) => `${suite.name} ${suite.tally.total} tests${suite.seconds === null ? "" : ` in ${duration(suite.seconds)}`}${suite.tally.failed > 0 ? `, ${suite.tally.failed} failed` : ""}`))}`
+        );
+      } else {
+        parts.push("no test report published");
+      }
       if (coverage?.latest !== null && coverage?.latest !== undefined) {
         parts.push(
-          `coverage ${coverage.latest}% on ${coverage.branch}${coverage.change ? ` (${coverage.change > 0 ? "+" : ""}${coverage.change} points since the previous reading)` : ""}`
+          `coverage ${coverage.latest}%${coverage.change ? ` (${coverage.change > 0 ? "+" : ""}${coverage.change} points since the previous reading)` : ""}`
         );
       } else {
         parts.push("no coverage reported");
       }
-      if (found && !found.problem) {
-        const open = Object.entries(found.open)
-          .filter(([, count]) => count > 0)
-          .map(([severity, count]) => `${count} ${severity}`);
-        parts.push(
-          `open vulnerabilities: ${open.length > 0 ? open.join(", ") : "none"}; ${found.resolved} resolved, ${found.dismissed} dismissed`
-        );
-        for (const pkg of found.packages) {
-          const openOnes = pkg.vulnerabilities.filter(
-            (v) => v.state === "open"
+      lines.push(
+        `- ${project.projectName} / ${repository.name}: ${parts.join("; ")}`
+      );
+      if (options.cases && tests?.tally) {
+        const failed = tests.cases.filter((test) => test.status === "failed");
+        for (const test of failed.slice(0, 20)) {
+          lines.push(`  - FAILED: ${test.name} (${test.suite})`);
+        }
+        const slowest = tests.cases
+          .filter((test) => test.status === "passed")
+          .slice(0, 10);
+        for (const test of slowest) {
+          lines.push(
+            `  - slow: ${test.name} (${test.suite}), ${test.seconds === null ? "time unknown" : duration(test.seconds)}`
           );
-          if (openOnes.length > 0) {
-            parts.push(
-              `in ${pkg.manifest}: ${list(
-                openOnes.map((v) => `${v.title} [${v.severity}]`),
-                6
-              )}`
-            );
-          }
+        }
+      }
+    }
+  }
+  return section(
+    "Tests and coverage (latest finished pipeline on each coverage branch)",
+    lines
+  );
+}
+
+export function vulnerabilitiesText(view: VulnerabilitiesView): string[] {
+  const lines: string[] = [];
+  for (const project of view.projects) {
+    for (const repository of project.repositories) {
+      const found = repository.vulnerabilities;
+      if (!found || found.problem) continue;
+      const open = Object.entries(found.open)
+        .filter(([, count]) => count > 0)
+        .map(([severity, count]) => `${count} ${severity}`);
+      const parts = [
+        `open: ${open.length > 0 ? open.join(", ") : "none"}; ${found.resolved} resolved, ${found.dismissed} dismissed`,
+      ];
+      for (const pkg of found.packages) {
+        const openOnes = pkg.vulnerabilities.filter((v) => v.state === "open");
+        if (openOnes.length > 0) {
+          parts.push(
+            `in ${pkg.manifest}: ${list(
+              openOnes.map((v) => `${v.title} [${v.severity}]`),
+              6
+            )}`
+          );
         }
       }
       lines.push(
@@ -236,5 +289,5 @@ export function qualityText(view: QualityView): string[] {
       );
     }
   }
-  return section("Coverage and vulnerabilities", lines);
+  return section("Dependency vulnerabilities", lines);
 }

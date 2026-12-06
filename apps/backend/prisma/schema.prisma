@@ -49,7 +49,8 @@ model Member {
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
 
-  teams TeamMember[]
+  teams   TeamMember[]
+  authors Author[]
 
   @@map("member")
 }
@@ -105,7 +106,8 @@ model Repository {
   project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   environments   Environment[]
   promotionPaths PromotionPath[]
-  coveragePoints CoveragePoint[]
+  pipelineRuns   PipelineRun[]
+  areas          Area[]
 
   @@unique([projectId, gitlabPath])
   @@map("repository")
@@ -198,21 +200,32 @@ model AttentionDismissal {
   @@map("attention_dismissal")
 }
 
-/// The coverage one pipeline reported, kept so a trend can be drawn.
-model CoveragePoint {
-  id           String   @id @default(uuid()) @db.Uuid
-  repositoryId String   @db.Uuid
-  pipelineId   Int
-  branch       String
-  value        Float
-  measuredAt   DateTime @db.Timestamptz(6)
-  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+/// What one finished pipeline on a Repository's coverage branch reported:
+/// its coverage, its tests and how long it ran. Kept so trends can be drawn.
+model PipelineRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  repositoryId    String   @db.Uuid
+  pipelineId      Int
+  branch          String
+  status          String
+  measuredAt      DateTime @db.Timestamptz(6)
+  /// Percentage. Null: the pipeline reported none.
+  coverage        Float?
+  /// Null: the pipeline published no test report.
+  testTotal       Int?
+  testFailed      Int?
+  testSkipped     Int?
+  /// Seconds, summed over the tests.
+  testSeconds     Float?
+  /// Seconds the whole pipeline ran for.
+  pipelineSeconds Float?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
 
   repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@unique([repositoryId, pipelineId])
   @@index([repositoryId, measuredAt])
-  @@map("coverage_point")
+  @@map("pipeline_run")
 }
 
 /// Every write teamwise sent to Jira or GitLab on the team lead's click.
@@ -231,19 +244,84 @@ model ActionLog {
   @@map("action_log")
 }
 
-/// Text an LLM wrote, kept so a page view does not pay for it again.
+/// Text an LLM wrote, kept so a page view does not pay for it again. One row
+/// per time it was written: a Merge Request keeps its earlier summaries.
 model AiNote {
-  id        String   @id @default(uuid()) @db.Uuid
-  kind      String
+  id            String   @id @default(uuid()) @db.Uuid
+  kind          String
   /// What the note is about, e.g. "daily" or "atlas/backend!318".
-  subject   String
-  model     String
-  content   String
+  subject       String
+  model         String
+  content       String
   /// Identifies the input, so a note is reused only while its input is unchanged.
-  inputHash String?
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  inputHash     String?
+  /// The commit a Merge Request summary was written from. Null for other kinds.
+  revision      String?
+  /// Whose tokens teamwise was running with when it was written.
+  ranByUsername String?
+  ranByName     String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
 
-  @@unique([kind, subject])
+  @@index([kind, subject, createdAt])
   @@map("ai_note")
+}
+
+/// A named part of a Repository, made of paths, that the lead thinks of as
+/// one thing. A Repository with none uses the Areas teamwise proposes.
+model Area {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @db.Uuid
+  name         String
+  paths        String[]
+  position     Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, name])
+  @@map("area")
+}
+
+enum AuthorStanding {
+  MEMBER
+  LEFT
+  IGNORED
+}
+
+/// What the lead said of a person named in a Repository's history, by their
+/// e-mail address in lower case. An Author with no row is not sorted yet.
+model Author {
+  email     String         @id
+  name      String
+  standing  AuthorStanding
+  memberId  String?        @db.Uuid
+  createdAt DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(6)
+
+  member Member? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@map("author")
+}
+
+enum FindingStanding {
+  TRACKED
+  ACCEPTED
+}
+
+/// What the lead did about a Finding. A Finding with no row is open.
+model FindingState {
+  key       String          @id
+  standing  FindingStanding
+  /// Why it was accepted.
+  reason    String?
+  /// The Jira issue it is tracked by.
+  issueKey  String?
+  /// Its figures when it was accepted, to tell when it has got worse.
+  baseline  Json?
+  createdAt DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(6)
+
+  @@map("finding_state")
 }

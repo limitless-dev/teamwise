@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { timestampSchema } from "./common";
 import { actionTargetSchema } from "./issues";
+import { personRefSchema } from "./merge-requests";
 
 export const aiStatusSchema = z.object({
   /** False when the gateway's address or key is missing from .env. */
@@ -18,17 +19,42 @@ export const aiNoteKindSchema = z.enum([
   "briefing",
   "sprint_risks",
   "merge_request_summary",
+  "debt_order",
+  "handover",
+  "onboarding",
 ]);
 export type AiNoteKind = z.infer<typeof aiNoteKindSchema>;
 
+/**
+ * An issue or Merge Request that a model's text names and teamwise has
+ * collected. A name the model made up has no entry, so it is not a link.
+ */
+export const aiReferenceSchema = z.object({
+  /** As written in the text, e.g. "ATLAS-143" or "atlas/backend!318". */
+  text: z.string(),
+  url: z.string(),
+  /** The issue's summary or the Merge Request's title. */
+  title: z.string().nullable(),
+});
+export type AiReference = z.infer<typeof aiReferenceSchema>;
+
 /** Text a model wrote. Always a draft or a summary: never sent anywhere. */
 export const aiNoteSchema = z.object({
+  id: z.string(),
   kind: aiNoteKindSchema,
   subject: z.string(),
   model: z.string(),
+  /** Simple Markdown: an opening sentence, headings, bullets, bold. */
   content: z.string(),
+  /** What the content names that can be opened in Jira or GitLab. */
+  references: z.array(aiReferenceSchema),
   createdAt: timestampSchema,
-  /** True when the data it was written from has changed since. */
+  /** Whose tokens teamwise ran with when it was written. Null: not known. */
+  ranBy: personRefSchema.nullable(),
+  /**
+   * True when the data it was written from has changed since. For a Merge
+   * Request summary: its source branch has commits the summary never saw.
+   */
   outdated: z.boolean(),
 });
 export type AiNote = z.infer<typeof aiNoteSchema>;
@@ -38,11 +64,43 @@ export const aiNoteResponseSchema = z.object({ note: aiNoteSchema.nullable() });
 export const mergeRequestSummaryInputSchema = z.object({
   gitlabProjectId: z.number().int(),
   iid: z.number().int(),
-  /** Write it again even when a summary of the same revision exists. */
+  /** Write it again even when a summary of the same changes exists. */
   regenerate: z.boolean().default(false),
 });
 export type MergeRequestSummaryInput = z.input<
   typeof mergeRequestSummaryInputSchema
+>;
+
+/** Every summary written of one Merge Request, the newest first. */
+export const mergeRequestSummaryRunsSchema = z.object({
+  runs: z.array(aiNoteSchema),
+});
+export type MergeRequestSummaryRuns = z.infer<
+  typeof mergeRequestSummaryRunsSchema
+>;
+
+/** Where the summaries of one Merge Request stand, for its row in a list. */
+export const mergeRequestSummaryStateSchema = z.object({
+  /** The Merge Request, e.g. "atlas/backend!318". */
+  reference: z.string(),
+  /** How many times it was summarised. At least one. */
+  runs: z.number().int(),
+  latest: aiNoteSchema.pick({
+    model: true,
+    createdAt: true,
+    ranBy: true,
+    outdated: true,
+  }),
+});
+export type MergeRequestSummaryState = z.infer<
+  typeof mergeRequestSummaryStateSchema
+>;
+
+export const mergeRequestSummaryStatesSchema = z.object({
+  summaries: z.array(mergeRequestSummaryStateSchema),
+});
+export type MergeRequestSummaryStates = z.infer<
+  typeof mergeRequestSummaryStatesSchema
 >;
 
 export const sprintRisksInputSchema = z.object({
@@ -50,6 +108,18 @@ export const sprintRisksInputSchema = z.object({
   regenerate: z.boolean().default(false),
 });
 export type SprintRisksInput = z.input<typeof sprintRisksInputSchema>;
+
+export const debtOrderInputSchema = z.object({ repositoryId: z.uuid() });
+export type DebtOrderInput = z.infer<typeof debtOrderInputSchema>;
+
+export const handoverInputSchema = z.object({ memberId: z.uuid() });
+export type HandoverInput = z.infer<typeof handoverInputSchema>;
+
+export const onboardingInputSchema = z.object({
+  repositoryId: z.uuid(),
+  area: z.string().trim().min(1).max(80),
+});
+export type OnboardingInput = z.infer<typeof onboardingInputSchema>;
 
 export const askMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -64,7 +134,9 @@ export const askInputSchema = z.object({
 export type AskInput = z.infer<typeof askInputSchema>;
 
 export const askAnswerSchema = z.object({
+  /** Simple Markdown, as in a note. */
   content: z.string(),
+  references: z.array(aiReferenceSchema),
   model: z.string(),
   /** Which data sets the model looked up to answer. */
   consulted: z.array(z.string()),

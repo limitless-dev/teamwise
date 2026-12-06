@@ -12,6 +12,8 @@ import {
 } from "@teamwise/ui";
 
 import { daysUntil, formatDate } from "@/lib/format";
+import { usePages } from "@/hooks/use-table";
+import { TablePager } from "@/components/dashboard/table-pager";
 
 /**
  * Jira's fix versions for one Project. They are Jira's plan, kept apart from
@@ -22,6 +24,7 @@ export function JiraVersionsCard({
 }: {
   versions: Array<JiraVersionInfo>;
 }) {
+  const pages = usePages(versions, 10, "jira-versions");
   return (
     <Card className="gap-0 py-0">
       <div className="space-y-0.5 p-4">
@@ -47,7 +50,7 @@ export function JiraVersionsCard({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {versions.map((version) => {
+              {pages.visible.map((version) => {
                 const passed =
                   !version.released &&
                   version.releaseDate !== null &&
@@ -89,6 +92,7 @@ export function JiraVersionsCard({
               })}
             </TableBody>
           </Table>
+          <TablePager pages={pages} noun="Jira versions" className="px-4" />
         </div>
       )}
     </Card>

@@ -30,12 +30,15 @@ export function PipelineStatus({
   status,
   url,
   showLabel = true,
+  quiet = false,
   className,
 }: {
   /** GitLab's own status word, or null when the branch has no pipeline. */
   status: string | null;
   url?: string | null;
   showLabel?: boolean;
+  /** The dot and the label without the tinted pill, for a busy row. */
+  quiet?: boolean;
   className?: string;
 }) {
   const meta: { label: string; tone: Tone } = status
@@ -47,7 +50,7 @@ export function PipelineStatus({
   const content = (
     <StatusTag
       tone={meta.tone}
-      variant={showLabel ? "subtle" : "ghost"}
+      variant={showLabel && !quiet ? "subtle" : "ghost"}
       className={className}
     >
       {showLabel ? (

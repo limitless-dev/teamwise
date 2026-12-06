@@ -108,6 +108,13 @@ export class ProjectsController {
     return this.service.addJiraSource(id, body);
   }
 
+  /** Asks Jira again whether the Jira Source exists. */
+  @Post("jira-sources/:id/check")
+  @HttpCode(200)
+  recheckJiraSource(@Id() id: string): Promise<JiraSource> {
+    return this.service.recheckJiraSource(id);
+  }
+
   @Delete("jira-sources/:id")
   @HttpCode(204)
   removeJiraSource(@Id() id: string): Promise<void> {
@@ -130,6 +137,13 @@ export class ProjectsController {
     @Body(new ZodBody(repositoryUpdateSchema)) body: RepositoryUpdate
   ): Promise<Repository> {
     return this.service.updateRepository(id, body);
+  }
+
+  /** Asks GitLab again whether the Repository exists. */
+  @Post("repositories/:id/check")
+  @HttpCode(200)
+  recheckRepository(@Id() id: string): Promise<Repository> {
+    return this.service.recheckRepository(id);
   }
 
   @Delete("repositories/:id")

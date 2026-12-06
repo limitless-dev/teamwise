@@ -4,7 +4,7 @@ import { UserRoundXIcon } from "lucide-react";
 import type { ProjectSprints as ProjectSprintsData } from "@teamwise/contracts";
 
 import { plural } from "@/lib/format";
-import { SprintRisksCard } from "@/components/ai/sprint-risks-card";
+import { RiskNotes } from "@/components/ai/risk-notes";
 import { ProjectHeading } from "@/components/dashboard/markers";
 
 import { SourceSection } from "./source-section";
@@ -27,17 +27,18 @@ export function ProjectSprints({
     ...people.map((person) => tallyTotal(person.issueTally))
   );
   const showPoints = people.some((person) => person.pointTally !== null);
+  const showQa = people.some((person) => person.qaIssueKeys.length > 0);
   return (
     <div className="flex flex-col gap-8">
       {headingHidden ? (
         <>
           <h2 className="sr-only">{project.projectName}</h2>
-          <SprintRisksCard projectId={project.projectId} />
+          <RiskNotes project={project} />
         </>
       ) : (
         <div className="flex flex-col gap-3">
           <ProjectHeading name={project.projectName} />
-          <SprintRisksCard projectId={project.projectId} />
+          <RiskNotes project={project} />
         </div>
       )}
 
@@ -65,8 +66,8 @@ export function ProjectSprints({
             <h3 className="text-base font-semibold">Workload</h3>
             <p className="text-muted-foreground max-w-prose text-sm text-pretty">
               What each person holds in the active sprints and on boards without
-              sprints. The heaviest load is listed first, and every bar is drawn
-              to the same scale.
+              sprints, Sub-tasks included. The heaviest load is listed first,
+              and every bar is drawn to the same scale.
             </p>
           </div>
           {most > 0 ? <TallyLegend order="load" /> : null}
@@ -100,6 +101,7 @@ export function ProjectSprints({
               team={team}
               most={most}
               showPoints={showPoints}
+              showQa={showQa}
             />
           ))
         )}

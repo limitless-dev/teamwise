@@ -18,10 +18,14 @@ export const gitlabUserSchema = z.object({
   id: z.number(),
   username: z.string(),
   name: z.string(),
+  /** Absent for someone with no avatar; may point at Gravatar. */
   avatar_url: z.string().nullish(),
   web_url: z.string().nullish(),
+  /** "active", "blocked" and so on. */
+  state: z.string().nullish(),
 });
 export type GitlabUser = z.infer<typeof gitlabUserSchema>;
+export const gitlabUserListSchema = z.array(gitlabUserSchema);
 
 const gitlabUserRefSchema = z.object({
   id: z.number().nullish(),
@@ -80,6 +84,8 @@ export const gitlabPipelineSchema = z.object({
   updated_at: z.string().nullish(),
   /** A percentage as text, e.g. "87.5". Only on the single-pipeline response. */
   coverage: z.string().nullish(),
+  /** Seconds the pipeline ran for. Only on the single-pipeline response. */
+  duration: z.number().nullish(),
 });
 export type GitlabPipeline = z.infer<typeof gitlabPipelineSchema>;
 export const gitlabPipelineListSchema = z.array(gitlabPipelineSchema);
@@ -116,6 +122,8 @@ export const gitlabMergeRequestSchema = z.object({
   has_conflicts: z.boolean().nullish(),
   user_notes_count: z.number().nullish(),
   labels: z.array(z.string()).nullish(),
+  /** The commit the source branch is at. */
+  sha: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
   merged_at: z.string().nullish(),
@@ -233,6 +241,15 @@ export const gitlabDiffSchema = z.object({
 export type GitlabDiff = z.infer<typeof gitlabDiffSchema>;
 export const gitlabDiffListSchema = z.array(gitlabDiffSchema);
 
+/** A file at one ref. `content` is in `encoding`, which GitLab sets to base64. */
+export const gitlabFileSchema = z.object({
+  file_path: z.string().nullish(),
+  size: z.number().nullish(),
+  encoding: z.string().nullish(),
+  content: z.string(),
+});
+export type GitlabFile = z.infer<typeof gitlabFileSchema>;
+
 export const gitlabApprovalsSchema = z.object({
   approved: z.boolean().nullish(),
   approvals_left: z.number().nullish(),
@@ -244,6 +261,38 @@ export type GitlabApprovals = z.infer<typeof gitlabApprovalsSchema>;
 
 export const gitlabNoteSchema = z.object({ id: z.number() });
 
+/**
+ * One thread on a Merge Request: a comment with its replies, or a single
+ * comment nobody can reply to (`individual_note`). GitLab's own remarks
+ * ("added 2 commits") come as notes with `system` set.
+ */
+export const gitlabDiscussionSchema = z.object({
+  id: z.string(),
+  individual_note: z.boolean().nullish(),
+  notes: z.array(
+    z.object({
+      id: z.number(),
+      body: z.string().nullish(),
+      author: gitlabUserRefSchema.nullish(),
+      created_at: z.string(),
+      system: z.boolean().nullish(),
+      resolvable: z.boolean().nullish(),
+      resolved: z.boolean().nullish(),
+      /** Only on a comment left on a line of the changes. */
+      position: z
+        .object({
+          new_path: z.string().nullish(),
+          old_path: z.string().nullish(),
+          new_line: z.number().nullish(),
+          old_line: z.number().nullish(),
+        })
+        .nullish(),
+    })
+  ),
+});
+export type GitlabDiscussion = z.infer<typeof gitlabDiscussionSchema>;
+export const gitlabDiscussionListSchema = z.array(gitlabDiscussionSchema);
+
 /** The token teamwise is signed in with: what it may do and when it ends. */
 export const gitlabTokenSchema = z.object({
   name: z.string().nullish(),
@@ -252,3 +301,59 @@ export const gitlabTokenSchema = z.object({
   active: z.boolean().nullish(),
 });
 export type GitlabToken = z.infer<typeof gitlabTokenSchema>;
+
+// ── Test reports (what a pipeline's JUnit artifacts said) ────────────────────
+
+const testCounts = {
+  total_count: z.number().nullish(),
+  success_count: z.number().nullish(),
+  failed_count: z.number().nullish(),
+  skipped_count: z.number().nullish(),
+  error_count: z.number().nullish(),
+  /** Seconds, summed over the tests. */
+  total_time: z.number().nullish(),
+};
+
+/** Totals per suite, without the tests themselves: cheap to read. */
+export const gitlabTestReportSummarySchema = z.object({
+  total: z
+    .object({
+      time: z.number().nullish(),
+      count: z.number().nullish(),
+      success: z.number().nullish(),
+      failed: z.number().nullish(),
+      skipped: z.number().nullish(),
+      error: z.number().nullish(),
+    })
+    .nullish(),
+  test_suites: z.array(z.object({ name: z.string(), ...testCounts })).nullish(),
+});
+export type GitlabTestReportSummary = z.infer<
+  typeof gitlabTestReportSummarySchema
+>;
+
+export const gitlabTestCaseSchema = z.object({
+  /** "success", "failed", "skipped" or "error". */
+  status: z.string(),
+  name: z.string(),
+  classname: z.string().nullish(),
+  file: z.string().nullish(),
+  /** Seconds this test took. */
+  execution_time: z.number().nullish(),
+});
+export type GitlabTestCase = z.infer<typeof gitlabTestCaseSchema>;
+
+/** The whole report: every suite with every test. Can be large. */
+export const gitlabTestReportSchema = z.object({
+  ...testCounts,
+  test_suites: z
+    .array(
+      z.object({
+        name: z.string(),
+        ...testCounts,
+        test_cases: z.array(gitlabTestCaseSchema).nullish(),
+      })
+    )
+    .nullish(),
+});
+export type GitlabTestReport = z.infer<typeof gitlabTestReportSchema>;

@@ -18,10 +18,10 @@ import {
 } from "@teamwise/ui";
 
 import { sprintsQueryOptions, useSprints } from "@/hooks/api/use-dashboards";
-import { FreshnessBar } from "@/components/dashboard/freshness-bar";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
 import { ProjectSprints } from "@/components/sprints/project-sprints";
+import { SprintsJiraProvider } from "@/components/sprints/sprints-context";
 
 function SprintsPage() {
   const sprints = useSprints();
@@ -36,13 +36,14 @@ function SprintsPage() {
 
   return (
     <Page
-      className="max-w-6xl"
+      className="max-w-7xl"
       title="Sprints and workload"
       description={
         view
-          ? `How each active sprint is going, and what each person is carrying. An issue counts as stalled when it is in progress, with no status change for over ${view.stalledAfterDays} days.`
-          : "How each active sprint is going, and what each person is carrying."
+          ? `How each active sprint is going, what is planned next and waits in the Backlog, and what each person is carrying. An issue counts as stalled when it is in progress, with no status change for over ${view.stalledAfterDays} days.`
+          : "How each active sprint is going, what is planned next, and what each person is carrying."
       }
+      freshness={view?.freshness}
     >
       {sprints.isError ? (
         <QueryError
@@ -50,8 +51,6 @@ function SprintsPage() {
           onRetry={() => void sprints.refetch()}
         />
       ) : null}
-
-      {view ? <FreshnessBar freshness={view.freshness} /> : null}
 
       {sprints.isPending ? (
         <div className="flex flex-col gap-4">
@@ -77,29 +76,36 @@ function SprintsPage() {
             </Button>
           </EmptyContent>
         </Empty>
-      ) : projects.length === 1 ? (
-        <ProjectSprints project={projects[0]!} />
       ) : (
-        <Tabs
-          className="gap-6"
-          value={projectId}
-          onValueChange={(value) => {
-            setChosen(value as string);
-          }}
-        >
-          <TabsList aria-label="Project">
-            {projects.map((project) => (
-              <TabsTrigger key={project.projectId} value={project.projectId}>
-                {project.projectName}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {projects.map((project) => (
-            <TabsContent key={project.projectId} value={project.projectId}>
-              <ProjectSprints project={project} headingHidden />
-            </TabsContent>
-          ))}
-        </Tabs>
+        <SprintsJiraProvider value={{ qaField: view.qaField }}>
+          {projects.length === 1 ? (
+            <ProjectSprints project={projects[0]!} />
+          ) : (
+            <Tabs
+              className="gap-6"
+              value={projectId}
+              onValueChange={(value) => {
+                setChosen(value as string);
+              }}
+            >
+              <TabsList aria-label="Project">
+                {projects.map((project) => (
+                  <TabsTrigger
+                    key={project.projectId}
+                    value={project.projectId}
+                  >
+                    {project.projectName}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {projects.map((project) => (
+                <TabsContent key={project.projectId} value={project.projectId}>
+                  <ProjectSprints project={project} headingHidden />
+                </TabsContent>
+              ))}
+            </Tabs>
+          )}
+        </SprintsJiraProvider>
       )}
     </Page>
   );

@@ -16,6 +16,9 @@ const buttonVariants = cva(
         // Primary
         default:
           "bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:focus-ring-filled active:bg-primary-pressed aria-expanded:bg-primary-hover disabled:bg-disabled",
+        // Neutral: DGA's black button, as on the Filter trigger
+        neutral:
+          "bg-neutral-solid text-neutral-solid-foreground hover:bg-neutral-solid-hover focus-visible:focus-ring-filled active:bg-neutral-solid-pressed aria-expanded:bg-neutral-solid-hover disabled:bg-disabled",
         // Secondary, outline
         outline:
           "border-border bg-transparent text-foreground hover:bg-accent active:bg-pressed aria-expanded:bg-accent disabled:border-border disabled:bg-transparent",

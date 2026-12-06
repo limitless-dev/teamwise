@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { idSchema, timestampSchema } from "./common";
-import { issueDirectorySchema } from "./issues";
+import { issueDirectorySchema, statusCategorySchema } from "./issues";
 import { freshnessSchema } from "./refresh";
 
 export const releaseSchema = z.object({
@@ -24,6 +24,11 @@ export const repositoryReleasesSchema = z.object({
   productionBranch: z.string().nullable(),
   /** Newest first. */
   releases: z.array(releaseSchema),
+  /**
+   * GitLab has Releases older than the ones listed: teamwise reads the
+   * newest of each Repository, so counts that reach further back fall short.
+   */
+  olderNotRead: z.boolean().default(false),
   /** On the production branch but not in any Release yet. */
   unreleased: z
     .object({
@@ -78,8 +83,24 @@ export const timelineEventSchema = z.object({
   kind: timelineEventKindSchema,
   /** An instant, or a whole day as YYYY-MM-DD. */
   at: z.string(),
+  /** The event as a sentence and an afterthought, for where it is read as text. */
   title: z.string(),
   detail: z.string().nullable(),
+  // The same event in parts, for a screen to draw.
+  /** What it is about: an issue key, a Repository, a sprint, a Jira version. */
+  subject: z.string(),
+  /** The subject in words: an issue's summary, a Merge Request's title. */
+  summary: z.string().nullable(),
+  /** The status or the branch left behind, when the event is a move. */
+  from: z.string().nullable(),
+  /** The status or the branch arrived at. On an issue that is due, its status now. */
+  to: z.string().nullable(),
+  /** The category of `to`, when it is a Jira status. */
+  statusCategory: statusCategorySchema.nullable(),
+  /** Who did it, or whose it is. */
+  person: z.string().nullable(),
+  /** What else is worth a few words: a board, a number of commits. */
+  note: z.string().nullable(),
   projectName: z.string().nullable(),
   url: z.string().nullable(),
   /** A due date that has passed with the work not done. */

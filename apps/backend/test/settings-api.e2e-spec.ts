@@ -7,7 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type {
   ConnectionCheckReport,
+  JiraSource,
   Member,
+  PeopleLookup,
   ProjectDetail,
   Repository,
   Settings,
@@ -18,6 +20,7 @@ import { DEFAULT_SETTINGS, STANDARD_FLOW } from "@teamwise/contracts";
 import { AppModule } from "../src/app.module";
 import { ApiExceptionFilter } from "../src/common/api-exception.filter";
 import { loadConfig } from "../src/config/config";
+import { PrismaService } from "../src/shared/prisma/prisma.service";
 import { TEST_DATABASE_URL, TEST_PORT } from "./test-env";
 
 /**
@@ -66,6 +69,28 @@ describe("Settings API", () => {
 
   let project: ProjectDetail;
   let backend: Repository;
+  let board: JiraSource;
+  let ghost: JiraSource;
+
+  // The simulator is never out of reach, so the rows a save leaves behind
+  // when Jira or GitLab could not answer are put in that state directly.
+  const savedUnchecked = {
+    board: () =>
+      app.get(PrismaService).jiraSource.update({
+        where: { id: board.id },
+        data: { name: board.externalId, verifiedAt: null },
+      }),
+    backend: () =>
+      app.get(PrismaService).repository.update({
+        where: { id: backend.id },
+        data: {
+          gitlabProjectId: null,
+          webUrl: null,
+          defaultBranch: null,
+          verifiedAt: null,
+        },
+      }),
+  };
 
   it("creates a Project and refuses a second one with the same name", async () => {
     const created = await call<ProjectDetail>("POST", "/projects", {
@@ -104,11 +129,13 @@ describe("Settings API", () => {
       name: "Atlas Platform",
     });
 
-    const board = await call("POST", `/projects/${project.id}/jira-sources`, {
-      kind: "BOARD",
-      externalId: "12",
-    });
-    expect(board.body).toMatchObject({ name: "Atlas Scrum" });
+    const added = await call<JiraSource>(
+      "POST",
+      `/projects/${project.id}/jira-sources`,
+      { kind: "BOARD", externalId: "12" }
+    );
+    expect(added.body).toMatchObject({ name: "Atlas Scrum" });
+    board = added.body;
   });
 
   it("refuses a Jira Source that Jira does not know, unless told to save it anyway", async () => {
@@ -120,13 +147,37 @@ describe("Settings API", () => {
     expect(refused.status).toBe(422);
     expect(refused.body.code).toBe("not_found_remotely");
 
-    const forced = await call("POST", `/projects/${project.id}/jira-sources`, {
-      kind: "PROJECT",
-      externalId: "GHOST",
-      allowUnverified: true,
-    });
+    const forced = await call<JiraSource>(
+      "POST",
+      `/projects/${project.id}/jira-sources`,
+      { kind: "PROJECT", externalId: "GHOST", allowUnverified: true }
+    );
     expect(forced.status).toBe(201);
     expect(forced.body).toMatchObject({ name: "GHOST", verifiedAt: null });
+    ghost = forced.body;
+  });
+
+  it("confirms a Jira Source saved unchecked when asked to check it again, and says why when it still cannot", async () => {
+    await savedUnchecked.board();
+
+    const checked = await call<JiraSource>(
+      "POST",
+      `/jira-sources/${board.id}/check`
+    );
+    expect(checked.status).toBe(200);
+    expect(checked.body.name).toBe("Atlas Scrum");
+    expect(checked.body.verifiedAt).not.toBeNull();
+
+    const still = await call<{ code: string; message: string }>(
+      "POST",
+      `/jira-sources/${ghost.id}/check`
+    );
+    expect(still.status).toBe(422);
+    expect(still.body.code).toBe("not_found_remotely");
+    const sources = (
+      await call<ProjectDetail>("GET", `/projects/${project.id}`)
+    ).body.jiraSources;
+    expect(sources.find((s) => s.id === ghost.id)!.verifiedAt).toBeNull();
   });
 
   it("adds a Repository with what GitLab knows about it and the default coverage branch", async () => {
@@ -147,6 +198,22 @@ describe("Settings API", () => {
     });
     expect(response.body.verifiedAt).not.toBeNull();
     backend = response.body;
+  });
+
+  it("fills in what GitLab knows about a Repository saved unchecked when asked to check it again", async () => {
+    await savedUnchecked.backend();
+
+    const checked = await call<Repository>(
+      "POST",
+      `/repositories/${backend.id}/check`
+    );
+    expect(checked.status).toBe(200);
+    expect(checked.body).toMatchObject({
+      gitlabProjectId: 101,
+      defaultBranch: "master",
+      webUrl: backend.webUrl,
+    });
+    expect(checked.body.verifiedAt).not.toBeNull();
   });
 
   it("sets up Environments and Promotion Paths in one step", async () => {
@@ -243,6 +310,41 @@ describe("Settings API", () => {
     expect(clash.body.message).toContain("Nora Haddad");
   });
 
+  it("searches Jira and GitLab for people to add, and serves their avatars", async () => {
+    const found = await call<PeopleLookup>(
+      "GET",
+      "/lookups/people?search=yusuf"
+    );
+    expect(found.body.problems).toEqual([]);
+    expect(found.body.people).toEqual([
+      {
+        displayName: "Yusuf Kaya",
+        jira: {
+          username: "yusuf.kaya",
+          displayName: "Yusuf Kaya",
+          hasAvatar: true,
+        },
+        gitlab: {
+          username: "ykaya",
+          displayName: "Yusuf Kaya",
+          hasAvatar: true,
+        },
+      },
+    ]);
+
+    const avatar = await fetch(`${base}/avatars/gitlab/ykaya`);
+    expect(avatar.status).toBe(200);
+    expect(avatar.headers.get("content-type")).toBe("image/png");
+    expect(avatar.headers.get("cache-control")).toBe("private, max-age=3600");
+    expect((await avatar.arrayBuffer()).byteLength).toBeGreaterThan(100);
+
+    // Lina has no avatar in GitLab; the screen then shows her initials.
+    const none = await call<{ code: string }>("GET", "/avatars/gitlab/lina.qa");
+    expect(none.status).toBe(404);
+    expect(none.body.code).toBe("no_avatar");
+    expect((await call("GET", "/avatars/elsewhere/lina.qa")).status).toBe(404);
+  });
+
   it("puts Members in a Team and shows the Team on the Member", async () => {
     const created = await call<Team>("POST", `/projects/${project.id}/teams`, {
       name: "Backend",
@@ -274,7 +376,11 @@ describe("Settings API", () => {
     const changed: Settings = {
       ...DEFAULT_SETTINGS,
       polling: { ...DEFAULT_SETTINGS.polling, attention: 30 },
-      thresholds: { staleMergeRequestDays: 5, stalledIssueDays: 2 },
+      thresholds: {
+        ...DEFAULT_SETTINGS.thresholds,
+        staleMergeRequestDays: 5,
+        stalledIssueDays: 2,
+      },
     };
     expect((await call("PUT", "/settings", changed)).status).toBe(200);
     expect((await call<Settings>("GET", "/settings")).body).toEqual(changed);
@@ -313,6 +419,27 @@ describe("Settings API", () => {
       "/connection-check/latest"
     );
     expect(latest.body.report.id).toBe(run.body.id);
+  });
+
+  it("confirms what the connection check could read, and leaves the rest not confirmed", async () => {
+    await savedUnchecked.board();
+    await savedUnchecked.backend();
+
+    await call("POST", "/connection-check/run");
+
+    const after = (await call<ProjectDetail>("GET", `/projects/${project.id}`))
+      .body;
+    const source = (id: string) => after.jiraSources.find((s) => s.id === id)!;
+    expect(source(board.id).name).toBe("Atlas Scrum");
+    expect(source(board.id).verifiedAt).not.toBeNull();
+    expect(source(ghost.id).verifiedAt).toBeNull();
+    expect(after.repositories.find((r) => r.id === backend.id)).toMatchObject({
+      gitlabProjectId: 101,
+      defaultBranch: "master",
+    });
+    expect(
+      after.repositories.find((r) => r.id === backend.id)!.verifiedAt
+    ).not.toBeNull();
   });
 
   it("deletes a Project together with everything attached to it", async () => {

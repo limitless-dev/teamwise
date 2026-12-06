@@ -3,19 +3,6 @@ import { z } from "zod";
 import { idSchema, timestampSchema } from "./common";
 import { freshnessSchema } from "./refresh";
 
-export const coverageSchema = z.object({
-  branch: z.string(),
-  /** Percentage from the newest pipeline that reported one. */
-  latest: z.number().nullable(),
-  latestAt: timestampSchema.nullable(),
-  /** Change against the reading before it, in percentage points. */
-  change: z.number().nullable(),
-  /** Oldest first. */
-  points: z.array(z.object({ at: timestampSchema, value: z.number() })),
-  problem: z.string().nullable(),
-});
-export type Coverage = z.infer<typeof coverageSchema>;
-
 export const severitySchema = z.enum([
   "critical",
   "high",
@@ -83,7 +70,7 @@ export type RepositoryVulnerabilities = z.infer<
   typeof repositoryVulnerabilitiesSchema
 >;
 
-export const qualityViewSchema = z.object({
+export const vulnerabilitiesViewSchema = z.object({
   projects: z.array(
     z.object({
       projectId: idSchema,
@@ -94,7 +81,7 @@ export const qualityViewSchema = z.object({
           name: z.string(),
           gitlabPath: z.string(),
           webUrl: z.string().nullable(),
-          coverage: coverageSchema.nullable(),
+          /** Null: not collected yet. */
           vulnerabilities: repositoryVulnerabilitiesSchema.nullable(),
         })
       ),
@@ -102,4 +89,4 @@ export const qualityViewSchema = z.object({
   ),
   freshness: z.array(freshnessSchema),
 });
-export type QualityView = z.infer<typeof qualityViewSchema>;
+export type VulnerabilitiesView = z.infer<typeof vulnerabilitiesViewSchema>;

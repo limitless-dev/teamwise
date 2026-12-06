@@ -7,15 +7,16 @@ import type {
   MergeRequest,
   MergeRequestsView,
   ProjectSprints,
-  QualityView,
   ReleasesView,
   Settings,
   SprintIssue,
   SprintsView,
   Tally,
   TeamWorkload,
+  TestsView,
   TimelineEvent,
   TimelineView,
+  VulnerabilitiesView,
   Workload,
 } from "@teamwise/contracts";
 
@@ -23,12 +24,12 @@ import { RefreshService } from "../../collect/refresh.service";
 import { SnapshotStore } from "../../collect/snapshot.store";
 import {
   attentionSnapshotSchema,
-  coverageSnapshotSchema,
   gapsSnapshotSchema,
   mergeRequestsSnapshotSchema,
   pipelinesSnapshotSchema,
   releasesSnapshotSchema,
   sprintsSnapshotSchema,
+  testsSnapshotSchema,
   vulnerabilitiesSnapshotSchema,
 } from "../../collect/snapshots";
 import { tally } from "../../collect/sprints.collector";
@@ -38,8 +39,21 @@ import {
   type WorkspaceProject,
 } from "../../collect/workspace";
 import { PrismaService } from "../../shared/prisma/prisma.service";
+import { NO_AREA } from "../insights/areas";
+import { InsightsService } from "../insights/insights.service";
 import { SettingsService } from "../settings/settings.service";
-import { currentIssues, daysSince, enrichSources } from "./sprint-enrichment";
+import {
+  attentionPriority,
+  attentionSubject,
+  byUrgency,
+  type PriorityFacts,
+} from "./attention-priority";
+import {
+  currentIssues,
+  daysSince,
+  enrichSources,
+  withoutRepeats,
+} from "./sprint-enrichment";
 
 const DAY_MS = 86_400_000;
 const plural = (count: number, one: string, many = `${one}s`) =>
@@ -50,6 +64,15 @@ const TIMELINE_PAST_DAYS = 60;
 const TIMELINE_AHEAD_DAYS = 120;
 /** How far back single changes (an issue moved, a merge) are listed. */
 const RECENT_CHANGE_DAYS = 14;
+/** The parts of a timeline event that only some kinds of event have. */
+const NO_PARTS = {
+  summary: null,
+  from: null,
+  to: null,
+  statusCategory: null,
+  person: null,
+  note: null,
+} satisfies Partial<TimelineEvent>;
 
 /**
  * Builds what each screen shows from the collected data, the Projects set
@@ -62,7 +85,8 @@ export class DashboardsService {
     private readonly prisma: PrismaService,
     private readonly snapshots: SnapshotStore,
     private readonly settings: SettingsService,
-    private readonly refresh: RefreshService
+    private readonly refresh: RefreshService,
+    private readonly insights: InsightsService
   ) {}
 
   // ── Merge Requests ────────────────────────────────────────────────────────
@@ -150,35 +174,30 @@ export class DashboardsService {
   // ── Sprints and workload ──────────────────────────────────────────────────
 
   private async loadSprints(settings: Settings, workspace: Workspace) {
+    return (await this.loadSprintWork(settings, workspace)).byProject;
+  }
+
+  private async loadSprintWork(settings: Settings, workspace: Workspace) {
     const snapshot = await this.snapshots.read(
       "sprints",
       sprintsSnapshotSchema
     );
-    return new Map(
+    const byProject = new Map(
       workspace.projects.map((project) => {
         const sourceIds = new Set(project.jiraSources.map((s) => s.id));
         const collected =
           snapshot?.projects.find((p) => p.projectId === project.id)?.sources ??
           [];
-        // A board reached through two Jira Sources (a project key and its
-        // own board ID) is shown once, under the first.
-        const boardsSeen = new Set<number>();
-        const sources = collected
-          .filter((source) => sourceIds.has(source.jiraSourceId))
-          .map((source) => ({
-            ...source,
-            boards: source.boards.filter((board) => {
-              if (boardsSeen.has(board.boardId)) return false;
-              boardsSeen.add(board.boardId);
-              return true;
-            }),
-          }));
+        const sources = withoutRepeats(
+          collected.filter((source) => sourceIds.has(source.jiraSourceId))
+        );
         return [
           project.id,
           enrichSources(sources, workspace.members, settings.thresholds),
         ];
       })
     );
+    return { byProject, qaField: snapshot?.qaField ?? null };
   }
 
   async sprints(): Promise<SprintsView> {
@@ -186,8 +205,8 @@ export class DashboardsService {
       this.settings.get(),
       loadWorkspace(this.prisma),
     ]);
-    const [sprints, mergeRequests] = await Promise.all([
-      this.loadSprints(settings, workspace),
+    const [{ byProject: sprints, qaField }, mergeRequests] = await Promise.all([
+      this.loadSprintWork(settings, workspace),
       this.loadMergeRequests(settings, workspace),
     ]);
 
@@ -217,6 +236,7 @@ export class DashboardsService {
     return {
       projects,
       stalledAfterDays: settings.thresholds.stalledIssueDays,
+      qaField,
       freshness: await this.refresh.freshness(["sprints", "mergeRequests"]),
     };
   }
@@ -248,6 +268,7 @@ export class DashboardsService {
                   repository.environments.find((env) => env.isProduction)
                     ?.branch ?? null,
                 releases: [],
+                olderNotRead: false,
                 unreleased: null,
                 problem: null,
               }
@@ -278,15 +299,19 @@ export class DashboardsService {
         for (const release of releases?.repositories[repository.id]?.releases ??
           []) {
           if (!release.at) continue;
+          const contents =
+            release.commitCount === null
+              ? null
+              : `${plural(release.commitCount, "commit")}${release.issueKeys.length > 0 ? `, ${release.issueKeys.join(", ")}` : ""}`;
           events.push({
+            ...NO_PARTS,
             key: `release:${repository.id}:${release.tag}`,
             kind: "release",
             at: release.at,
             title: `${repository.name} ${release.tag} released`,
-            detail:
-              release.commitCount === null
-                ? null
-                : `${plural(release.commitCount, "commit")}${release.issueKeys.length > 0 ? `, ${release.issueKeys.join(", ")}` : ""}`,
+            detail: contents,
+            subject: `${repository.name} ${release.tag}`,
+            note: contents,
             projectName: project.name,
             url: release.url,
             overdue: false,
@@ -297,6 +322,7 @@ export class DashboardsService {
       for (const version of releases?.versions[project.id] ?? []) {
         if (!version.releaseDate) continue;
         events.push({
+          ...NO_PARTS,
           key: `version:${project.id}:${version.projectKey}:${version.name}`,
           kind: "version_due",
           at: version.releaseDate,
@@ -304,6 +330,8 @@ export class DashboardsService {
           detail: version.released
             ? "Marked released in Jira"
             : "Planned release date in Jira",
+          subject: `${version.projectKey} ${version.name}`,
+          note: version.released ? "Marked released" : "Not released yet",
           projectName: project.name,
           url: null,
           overdue: !version.released && version.releaseDate < todayKey,
@@ -318,11 +346,14 @@ export class DashboardsService {
           ]) {
             if (sprint.startDate) {
               events.push({
+                ...NO_PARTS,
                 key: `sprint-start:${sprint.id}`,
                 kind: "sprint_start",
                 at: sprint.startDate,
                 title: `${sprint.name} starts`,
                 detail: board.boardName,
+                subject: sprint.name,
+                note: board.boardName,
                 projectName: project.name,
                 url: null,
                 overdue: false,
@@ -330,11 +361,14 @@ export class DashboardsService {
             }
             if (sprint.endDate) {
               events.push({
+                ...NO_PARTS,
                 key: `sprint-end:${sprint.id}`,
                 kind: "sprint_end",
                 at: sprint.endDate,
                 title: `${sprint.name} ends`,
                 detail: board.boardName,
+                subject: sprint.name,
+                note: board.boardName,
                 projectName: project.name,
                 url: null,
                 overdue: false,
@@ -350,6 +384,7 @@ export class DashboardsService {
             Date.parse(issue.statusChangedAt) >= changedSince
           ) {
             events.push({
+              ...NO_PARTS,
               key: `issue-moved:${issue.key}:${issue.statusChangedAt}`,
               kind: "issue_moved",
               at: issue.statusChangedAt,
@@ -361,6 +396,12 @@ export class DashboardsService {
                 ]
                   .filter(Boolean)
                   .join(" ") || null,
+              subject: issue.key,
+              summary: issue.summary,
+              from: change.from,
+              to: change.to,
+              statusCategory: issue.statusCategory,
+              person: change.by,
               projectName: project.name,
               url: issue.url,
               overdue: false,
@@ -368,11 +409,17 @@ export class DashboardsService {
           }
           if (!issue.dueDate || issue.statusCategory === "done") continue;
           events.push({
+            ...NO_PARTS,
             key: `issue-due:${issue.key}`,
             kind: "issue_due",
             at: issue.dueDate,
             title: `${issue.key} is due: ${issue.summary}`,
             detail: `${issue.status}${issue.assignee ? ` · ${issue.assignee.displayName}` : " · unassigned"}`,
+            subject: issue.key,
+            summary: issue.summary,
+            to: issue.status,
+            statusCategory: issue.statusCategory,
+            person: issue.assignee?.displayName ?? null,
             projectName: project.name,
             url: issue.url,
             overdue: issue.dueDate < todayKey,
@@ -386,11 +433,16 @@ export class DashboardsService {
       if (!mr.isPromotion) {
         if (Date.parse(mr.mergedAt) < changedSince) continue;
         events.push({
+          ...NO_PARTS,
           key: `merged:${mr.id}`,
           kind: "merged",
           at: mr.mergedAt,
           title: `${mr.repositoryName}: merged "${mr.title}"`,
           detail: `Into ${mr.targetBranch}${mr.author ? `, by ${mr.author.name}` : ""}`,
+          subject: mr.repositoryName,
+          summary: mr.title,
+          to: mr.targetBranch,
+          person: mr.author?.name ?? null,
           projectName: mr.projectName,
           url: mr.url,
           overdue: false,
@@ -398,11 +450,16 @@ export class DashboardsService {
         continue;
       }
       events.push({
+        ...NO_PARTS,
         key: `promotion:${mr.id}`,
         kind: "promotion",
         at: mr.mergedAt,
         title: `${mr.repositoryName}: ${mr.sourceBranch} promoted to ${mr.targetBranch}`,
         detail: mr.author ? `Merge Request by ${mr.author.name}` : null,
+        subject: mr.repositoryName,
+        from: mr.sourceBranch,
+        to: mr.targetBranch,
+        person: mr.author?.name ?? null,
         projectName: mr.projectName,
         url: mr.url,
         overdue: false,
@@ -431,10 +488,33 @@ export class DashboardsService {
 
   // ── Coverage and vulnerabilities ──────────────────────────────────────────
 
-  async quality(): Promise<QualityView> {
-    const [workspace, coverage, vulnerabilities] = await Promise.all([
+  async tests(): Promise<TestsView> {
+    const [workspace, collected] = await Promise.all([
       loadWorkspace(this.prisma),
-      this.snapshots.read("coverage", coverageSnapshotSchema),
+      this.snapshots.read("coverage", testsSnapshotSchema),
+    ]);
+    return {
+      projects: workspace.projects
+        .filter((project) => project.repositories.length > 0)
+        .map((project) => ({
+          projectId: project.id,
+          projectName: project.name,
+          repositories: project.repositories.map((repository) => ({
+            repositoryId: repository.id,
+            name: repository.name,
+            gitlabPath: repository.gitlabPath,
+            webUrl: repository.webUrl,
+            coverage: collected?.repositories[repository.id]?.coverage ?? null,
+            tests: collected?.repositories[repository.id]?.tests ?? null,
+          })),
+        })),
+      freshness: await this.refresh.freshness(["coverage"]),
+    };
+  }
+
+  async vulnerabilities(): Promise<VulnerabilitiesView> {
+    const [workspace, collected] = await Promise.all([
+      loadWorkspace(this.prisma),
       this.snapshots.read("vulnerabilities", vulnerabilitiesSnapshotSchema),
     ]);
     return {
@@ -448,12 +528,10 @@ export class DashboardsService {
             name: repository.name,
             gitlabPath: repository.gitlabPath,
             webUrl: repository.webUrl,
-            coverage: coverage?.repositories[repository.id] ?? null,
-            vulnerabilities:
-              vulnerabilities?.repositories[repository.id] ?? null,
+            vulnerabilities: collected?.repositories[repository.id] ?? null,
           })),
         })),
-      freshness: await this.refresh.freshness(["coverage", "vulnerabilities"]),
+      freshness: await this.refresh.freshness(["vulnerabilities"]),
     };
   }
 
@@ -474,10 +552,23 @@ export class DashboardsService {
         this.prisma.attentionDismissal.findMany({ select: { itemKey: true } }),
       ]);
 
-    const items: AttentionItem[] = [...(personal?.items ?? [])];
+    const now = Date.now();
+    const ranked = (
+      item: Omit<AttentionItem, "priority" | "subject">,
+      facts?: PriorityFacts
+    ): AttentionItem => ({
+      ...item,
+      priority: attentionPriority(item.kind, facts, now),
+      subject: attentionSubject(item),
+    });
+    const items: AttentionItem[] = (personal?.items ?? []).map(
+      ({ facts, ...item }) => ranked(item, facts)
+    );
     const team = (
-      item: Omit<AttentionItem, "scope" | "dismissed">
-    ): AttentionItem => ({ ...item, scope: "team", dismissed: false });
+      item: Omit<AttentionItem, "scope" | "dismissed" | "priority" | "subject">,
+      facts?: PriorityFacts
+    ): AttentionItem =>
+      ranked({ ...item, scope: "team", dismissed: false }, facts);
     // A Merge Request already listed for the lead personally is not repeated.
     const personalMergeRequests = new Set(
       items
@@ -496,7 +587,7 @@ export class DashboardsService {
               kind: "pipeline_failed",
               system: "gitlab",
               title: `Pipeline failed on ${environment.name} of ${repository.name}`,
-              detail: `The latest pipeline on the ${environment.branch} branch did not pass.`,
+              detail: `The latest pipeline on the ${environment.branch} branch did not pass`,
               reference: repository.gitlabPath,
               url: pipeline.url,
               projectName: project.name,
@@ -511,28 +602,31 @@ export class DashboardsService {
         if (found && found.open.critical + found.open.high > 0) {
           const { critical, high } = found.open;
           items.push(
-            team({
-              key: `vulnerabilities:${repository.id}:${critical}:${high}`,
-              kind: "vulnerability",
-              system: "gitlab",
-              title: `${[
-                critical > 0 ? `${critical} critical` : null,
-                high > 0 ? `${high} high` : null,
-              ]
-                .filter(Boolean)
-                .join(
-                  " and "
-                )} severity ${critical + high === 1 ? "vulnerability" : "vulnerabilities"} open in ${repository.name}`,
-              detail: `In ${plural(found.packages.filter((p) => p.open.critical + p.open.high > 0).length, "Package")}.`,
-              reference: repository.gitlabPath,
-              url: repository.webUrl
-                ? `${repository.webUrl}/-/security/vulnerability_report`
-                : null,
-              projectName: project.name,
-              actor: null,
-              occurredAt: null,
-              target: null,
-            })
+            team(
+              {
+                key: `vulnerabilities:${repository.id}:${critical}:${high}`,
+                kind: "vulnerability",
+                system: "gitlab",
+                title: `${[
+                  critical > 0 ? `${critical} critical` : null,
+                  high > 0 ? `${high} high` : null,
+                ]
+                  .filter(Boolean)
+                  .join(
+                    " and "
+                  )} severity ${critical + high === 1 ? "vulnerability" : "vulnerabilities"} open in ${repository.name}`,
+                detail: `In ${plural(found.packages.filter((p) => p.open.critical + p.open.high > 0).length, "Package")}`,
+                reference: repository.gitlabPath,
+                url: repository.webUrl
+                  ? `${repository.webUrl}/-/security/vulnerability_report`
+                  : null,
+                projectName: project.name,
+                actor: null,
+                occurredAt: null,
+                target: null,
+              },
+              { critical }
+            )
           );
         }
       }
@@ -555,7 +649,7 @@ export class DashboardsService {
               ...base,
               key: `blocked-issue:${issue.key}`,
               kind: "blocked_issue",
-              detail: `${issue.status}${since ? ` for ${plural(daysSince(since), "day")}` : ""}${issue.assignee ? ` · ${issue.assignee.displayName}` : ""}`,
+              detail: `${issue.status}${since ? ` for ${plural(daysSince(since), "day")}` : ""}`,
               occurredAt: since,
             })
           );
@@ -565,7 +659,7 @@ export class DashboardsService {
               ...base,
               key: `stalled-issue:${issue.key}`,
               kind: "stalled_issue",
-              detail: `${issue.status} with no status change for ${plural(daysSince(since!), "day")}${issue.assignee ? ` · ${issue.assignee.displayName}` : ""}`,
+              detail: `${issue.status} with no status change for ${plural(daysSince(since!), "day")}`,
               occurredAt: since,
             })
           );
@@ -576,7 +670,7 @@ export class DashboardsService {
               ...base,
               key: `unassigned-issue:${issue.key}`,
               kind: "unassigned_issue",
-              detail: `${issue.status} with nobody assigned.`,
+              detail: `${issue.status} with nobody assigned`,
               occurredAt: issue.updatedAt,
             })
           );
@@ -592,7 +686,7 @@ export class DashboardsService {
           kind: "stale_merge_request",
           system: "gitlab",
           title: mr.title,
-          detail: `No activity for ${plural(daysSince(mr.updatedAt), "day")}${mr.author ? ` · by ${mr.author.name}` : ""}${mr.draft ? " · draft" : ""}`,
+          detail: `No activity for ${plural(daysSince(mr.updatedAt), "day")}${mr.draft ? " · still a draft" : ""}`,
           reference: mr.reference,
           url: mr.url,
           projectName: mr.projectName,
@@ -608,15 +702,46 @@ export class DashboardsService {
       );
     }
 
+    // An Area nobody still here knows is the one Insight about the code
+    // that cannot wait for the next time the lead sits down to plan.
+    const knowledge = await this.insights.knowledge();
+    for (const project of knowledge.projects) {
+      for (const repository of project.repositories) {
+        for (const area of repository.areas) {
+          if (area.standing !== "orphaned" || area.name === NO_AREA) continue;
+          items.push(
+            team({
+              key: `orphaned-area:${repository.repositoryId}:${area.name}`,
+              kind: "orphaned_area",
+              system: "gitlab",
+              title: `Nobody still here knows ${area.name} in ${repository.name}`,
+              detail: `${Math.round(area.gone * 100)}% of what was known of it was held by people who have left`,
+              reference: null,
+              url: null,
+              projectName: project.projectName,
+              actor: null,
+              occurredAt: null,
+              target: null,
+            })
+          );
+        }
+      }
+    }
+
     const dismissed = new Set(gone.map((row) => row.itemKey));
     const marked = items
       .map((item) => ({ ...item, dismissed: dismissed.has(item.key) }))
-      .sort((a, b) => (b.occurredAt ?? "").localeCompare(a.occurredAt ?? ""));
+      .sort(byUrgency);
     const live = marked.filter((item) => !item.dismissed);
 
     return {
       items: marked,
       counts: {
+        first: new Set(
+          live
+            .filter((item) => item.priority === "first")
+            .map((item) => item.subject)
+        ).size,
         personal: live.filter((item) => item.scope === "personal").length,
         team: live.filter((item) => item.scope === "team").length,
         dismissed: marked.length - live.length,
@@ -646,7 +771,30 @@ export class DashboardsService {
   }
 }
 
-/** What each person in a Project is carrying, grouped by Team. */
+/** Someone an issue names, as its assignee or as its QA. */
+type Holder = { memberId: string | null; displayName: string };
+
+const sameHolder = (a: Holder | null, b: Holder) =>
+  a !== null &&
+  (b.memberId
+    ? a.memberId === b.memberId
+    : !a.memberId && a.displayName === b.displayName);
+
+const assigneeOf = (issue: SprintIssue): Holder | null =>
+  issue.assignee
+    ? { memberId: issue.memberId, displayName: issue.assignee.displayName }
+    : null;
+
+const qaOf = (issue: SprintIssue): Holder | null =>
+  issue.qa
+    ? { memberId: issue.qaMemberId, displayName: issue.qa.displayName }
+    : null;
+
+/**
+ * What each person in a Project is carrying, grouped by Team. Someone
+ * carries the issues assigned to them; the ones they are the QA of are
+ * counted beside those, not among them.
+ */
 function teamWorkloads(
   project: WorkspaceProject,
   workspace: Workspace,
@@ -655,23 +803,25 @@ function teamWorkloads(
 ): TeamWorkload[] {
   const memberById = new Map(workspace.members.map((m) => [m.id, m]));
 
-  const workloadOf = (
-    memberId: string | null,
-    displayName: string,
-    own: SprintIssue[],
-    gitlabUsername: string | null
-  ): Workload => {
+  const workloadOf = (who: Holder, gitlabUsername: string | null): Workload => {
+    const own = issues.filter((issue) => sameHolder(assigneeOf(issue), who));
     const open = own.filter((issue) => issue.statusCategory !== "done");
     const username = gitlabUsername?.toLowerCase();
     const pointTally: Tally | null = own.some((i) => i.points !== null)
       ? tally(own, (issue) => issue.points ?? 0)
       : null;
     return {
-      memberId,
-      displayName,
+      memberId: who.memberId,
+      displayName: who.displayName,
       issueTally: tally(own, () => 1),
       pointTally,
       openIssueKeys: open.map((issue) => issue.key),
+      qaIssueKeys: issues
+        .filter(
+          (issue) =>
+            issue.statusCategory !== "done" && sameHolder(qaOf(issue), who)
+        )
+        .map((issue) => issue.key),
       stalledIssues: open.filter((issue) => issue.stalled).length,
       blockedIssues: open.filter((issue) => issue.blocked).length,
       openMergeRequests: username
@@ -693,9 +843,7 @@ function teamWorkloads(
     const member = memberById.get(memberId);
     if (!member) return null;
     return workloadOf(
-      member.id,
-      member.displayName,
-      issues.filter((issue) => issue.memberId === member.id),
+      { memberId: member.id, displayName: member.displayName },
       member.gitlabUsername
     );
   };
@@ -713,25 +861,23 @@ function teamWorkloads(
   const inATeam = new Set(project.teams.flatMap((team) => team.memberIds));
   const others = new Map<string, Workload>();
   for (const issue of issues) {
-    if (!issue.assignee) continue;
-    if (issue.memberId && inATeam.has(issue.memberId)) continue;
-    const id = issue.memberId ?? `name:${issue.assignee.displayName}`;
-    if (others.has(id)) continue;
-    const member = issue.memberId ? memberById.get(issue.memberId) : null;
-    others.set(
-      id,
-      workloadOf(
-        member?.id ?? null,
-        member?.displayName ?? issue.assignee.displayName,
-        issues.filter((candidate) =>
-          issue.memberId
-            ? candidate.memberId === issue.memberId
-            : !candidate.memberId &&
-              candidate.assignee?.displayName === issue.assignee!.displayName
-        ),
-        member?.gitlabUsername ?? null
-      )
-    );
+    for (const holder of [assigneeOf(issue), qaOf(issue)]) {
+      if (!holder) continue;
+      if (holder.memberId && inATeam.has(holder.memberId)) continue;
+      const id = holder.memberId ?? `name:${holder.displayName}`;
+      if (others.has(id)) continue;
+      const member = holder.memberId ? memberById.get(holder.memberId) : null;
+      others.set(
+        id,
+        workloadOf(
+          {
+            memberId: member?.id ?? null,
+            displayName: member?.displayName ?? holder.displayName,
+          },
+          member?.gitlabUsername ?? null
+        )
+      );
+    }
   }
   if (others.size > 0) {
     teams.push({
