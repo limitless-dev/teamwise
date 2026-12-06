@@ -299,8 +299,26 @@ describe("Settings API", () => {
       jiraUsername: "nora.dev",
       gitlabUsername: "",
     });
-    expect(created.body).toMatchObject({ gitlabUsername: null, teams: [] });
+    expect(created.body).toMatchObject({
+      gitlabUsername: null,
+      teams: [],
+      // Nobody has said what she works on yet.
+      disciplines: [],
+    });
     nora = created.body;
+
+    const both = await call<Member>("PATCH", `/members/${nora.id}`, {
+      displayName: "Nora Haddad",
+      jiraUsername: "nora.dev",
+      disciplines: ["backend", "frontend", "backend"],
+    });
+    expect(both.body.disciplines).toEqual(["frontend", "backend"]);
+    const unknown = await call("PATCH", `/members/${nora.id}`, {
+      displayName: "Nora Haddad",
+      jiraUsername: "nora.dev",
+      disciplines: ["wizardry"],
+    });
+    expect(unknown.status).toBe(422);
 
     const clash = await call<{ message: string }>("POST", "/members", {
       displayName: "Someone Else",

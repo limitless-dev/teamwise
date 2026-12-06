@@ -301,6 +301,31 @@ export class ActionsService {
           (key) => this.jira.assignIssue(key, username)
         );
       }
+      case "assign_each": {
+        // Each person is looked up once, however many issues they get.
+        const people = await Promise.all(
+          change.shares.map((share) => this.personFor(share.to))
+        );
+        const personOf = new Map<string, (typeof people)[number]>();
+        change.shares.forEach((share, index) => {
+          for (const key of share.issueKeys) {
+            if (!personOf.has(key)) personOf.set(key, people[index]!);
+          }
+        });
+        return mapLimit(keys, BULK_PARALLEL, async (key) => {
+          const person = personOf.get(key);
+          if (!person) {
+            // Nothing was sent, so there is nothing to record.
+            return failed(key, "Not assigned", "Nobody was chosen for it.");
+          }
+          return this.outcome(
+            key,
+            "assign",
+            person.username ? `Assigned to ${person.name}` : "Left unassigned",
+            () => this.jira.assignIssue(key, person.username)
+          );
+        });
+      }
       case "assign_qa": {
         const { qa } = await this.fields.find();
         if (!qa) {

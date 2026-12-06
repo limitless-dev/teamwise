@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { SparklesIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, SparklesIcon } from "lucide-react";
 
-import type { ActionTarget } from "@teamwise/contracts";
+import type { ActionTarget, JiraBulkResult } from "@teamwise/contracts";
 import { Button, Input, Spinner } from "@teamwise/ui";
 
 import { errorMessage } from "@/lib/api/client";
+import { plural } from "@/lib/format";
 import { useAiStatus, useDraftComment } from "@/hooks/api/use-ai";
 
 /**
@@ -39,6 +40,82 @@ export function SendPreview({
           {children}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One line of a bulk preview: an issue and what will happen to it. */
+export interface Line {
+  key: string;
+  summary: string;
+  /** What changes, e.g. "Omar Rahman → Nora Haddad". */
+  change: ReactNode;
+  /** Why this issue will be left out, when it will be. */
+  skipped?: string;
+}
+
+export function Lines({ lines }: { lines: Array<Line> }) {
+  return (
+    <ul className="divide-y rounded-md border text-sm">
+      {lines.map((line) => (
+        <li
+          key={line.key}
+          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2"
+        >
+          <span className="font-mono text-xs">{line.key}</span>
+          <span className="text-muted-foreground min-w-0 flex-1 truncate">
+            {line.summary}
+          </span>
+          <span
+            className={
+              line.skipped ? "text-warning basis-full text-xs" : "basis-full"
+            }
+          >
+            {line.skipped ?? line.change}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What came of a bulk change, shown when part of it was refused. */
+export function Results({ results }: { results: JiraBulkResult["results"] }) {
+  const failed = results.filter((result) => !result.succeeded);
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        {plural(results.length - failed.length, "issue")} changed.{" "}
+        <span className="text-destructive font-medium">
+          {plural(failed.length, "issue")} could not be.
+        </span>
+      </p>
+      <ul className="divide-y rounded-md border">
+        {results.map((result) => (
+          <li key={result.issueKey} className="flex gap-2 px-3 py-2">
+            {result.succeeded ? (
+              <CircleCheckIcon
+                aria-hidden
+                className="text-success mt-0.5 size-4 shrink-0"
+              />
+            ) : (
+              <CircleAlertIcon
+                aria-hidden
+                className="text-destructive mt-0.5 size-4 shrink-0"
+              />
+            )}
+            <span className="min-w-0">
+              <span className="font-mono text-xs">{result.issueKey}</span>{" "}
+              {result.succeeded ? result.summary : "Not changed"}
+              {result.error ? (
+                <span className="text-muted-foreground block text-xs break-words">
+                  {result.error}
+                </span>
+              ) : null}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

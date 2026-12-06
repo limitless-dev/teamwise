@@ -947,6 +947,70 @@ describe("Dashboards, actions and AI", () => {
     ).toEqual([]);
   });
 
+  it("gives a story to one person and its Sub-tasks to others on one confirmation", async () => {
+    const share = (issueKeys: string[], shares: unknown) =>
+      call<JiraBulkResult>("POST", "/actions/jira/bulk", {
+        issueKeys,
+        change: { type: "assign_each", shares },
+      });
+    const holder = async (key: string) =>
+      (await get<JiraIssueOptions>(`/actions/jira/issues/${key}`)).assignee;
+
+    const shared = await share(
+      ["ATLAS-155", "ATLAS-175", "ATLAS-174", "ATLAS-172"],
+      [
+        {
+          to: { who: "member", memberId: nora.id },
+          issueKeys: ["ATLAS-155", "ATLAS-175"],
+        },
+        { to: { who: "me" }, issueKeys: ["ATLAS-174"] },
+      ]
+    );
+    expect(shared.status).toBe(200);
+    expect(
+      shared.body.results.map((r) => [r.issueKey, r.succeeded, r.summary])
+    ).toEqual([
+      ["ATLAS-155", true, "Assigned to Nora Haddad"],
+      ["ATLAS-175", true, "Assigned to Nora Haddad"],
+      ["ATLAS-174", true, "Assigned to Sam Lead (simulated)"],
+      // Named, but in nobody's share: it is not sent and not guessed at.
+      ["ATLAS-172", false, "Not assigned"],
+    ]);
+    expect(await holder("ATLAS-155")).toBe("Nora Haddad");
+    expect(await holder("ATLAS-174")).toBe("Sam Lead (simulated)");
+
+    // Each issue is its own record, like any other assignment.
+    const log = await get<ActionLogEntry[]>("/actions/log");
+    expect(log.slice(0, 3).map((e) => [e.action, e.succeeded])).toEqual([
+      ["assign", true],
+      ["assign", true],
+      ["assign", true],
+    ]);
+    expect(
+      log
+        .slice(0, 3)
+        .map((e) => e.target)
+        .sort()
+    ).toEqual(["ATLAS-155", "ATLAS-174", "ATLAS-175"]);
+
+    // Back to how the tests after this one expect to find them.
+    const undone = await share(
+      ["ATLAS-155", "ATLAS-174"],
+      [
+        { to: { who: "nobody" }, issueKeys: ["ATLAS-155"] },
+        {
+          to: { who: "member", memberId: nora.id },
+          issueKeys: ["ATLAS-174"],
+        },
+      ]
+    );
+    expect(undone.body.results.map((r) => r.summary)).toEqual([
+      "Left unassigned",
+      "Assigned to Nora Haddad",
+    ]);
+    expect(await holder("ATLAS-155")).toBeNull();
+  });
+
   it("refuses a bulk change that names nothing, too much, or something that is not an issue", async () => {
     const change = { type: "assign", to: { who: "nobody" } };
     const send = (issueKeys: string[]) =>

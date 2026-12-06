@@ -1,8 +1,10 @@
 import { useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import {
+  DISCIPLINE_LABELS,
+  DISCIPLINES,
   memberInputSchema,
   type Member,
   type MemberData,
@@ -12,6 +14,7 @@ import {
 import {
   Avatar,
   Button,
+  Checkbox,
   Dialog,
   DialogBody,
   DialogContent,
@@ -19,10 +22,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FieldDescription,
   FieldGroup,
+  FieldLegend,
+  FieldSet,
   Input,
   InputAffix,
   InputGroup,
+  Label,
 } from "@teamwise/ui";
 
 import { avatarSources } from "@/lib/avatars";
@@ -53,6 +60,7 @@ function MemberForm({
       displayName: member?.displayName ?? "",
       jiraUsername: member?.jiraUsername ?? "",
       gitlabUsername: member?.gitlabUsername ?? "",
+      disciplines: member?.disciplines ?? [],
     },
   });
   const { errors } = form.formState;
@@ -171,6 +179,45 @@ function MemberForm({
               />
             </InputGroup>
           </FormField>
+          <Controller
+            control={form.control}
+            name="disciplines"
+            render={({ field }) => {
+              const chosen = field.value ?? [];
+              return (
+                <FieldSet className="gap-2">
+                  <FieldLegend variant="label" className="mb-0">
+                    Works on
+                  </FieldLegend>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    {DISCIPLINES.map((discipline) => (
+                      <Label
+                        key={discipline}
+                        className="flex items-center gap-2 font-normal"
+                      >
+                        <Checkbox
+                          size="sm"
+                          checked={chosen.includes(discipline)}
+                          onCheckedChange={(checked) => {
+                            field.onChange(
+                              checked
+                                ? [...chosen, discipline]
+                                : chosen.filter((one) => one !== discipline)
+                            );
+                          }}
+                        />
+                        {DISCIPLINE_LABELS[discipline]}
+                      </Label>
+                    ))}
+                  </div>
+                  <FieldDescription>
+                    When a story is assigned to them, its Sub-tasks for these
+                    parts are offered to them too.
+                  </FieldDescription>
+                </FieldSet>
+              );
+            }}
+          />
           <FormError message={errors.root?.message} />
         </FieldGroup>
       </DialogBody>

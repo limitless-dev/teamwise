@@ -1,12 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import {
   JIRA_BULK_LIMIT,
   type AssigneeChoice,
   type JiraBulkChange,
-  type JiraBulkResult,
   type SprintIssue,
 } from "@teamwise/contracts";
 import {
@@ -32,30 +30,28 @@ import { useIdentity } from "@/hooks/api/use-app-info";
 import { useMembers } from "@/hooks/api/use-members";
 import { FormError, FormField } from "@/components/form-field";
 import { QueryError } from "@/components/layout/query-error";
-import {
-  isOpen,
-  type IssueFamily,
-  type MoveTarget,
+import type {
+  IssueFamily,
+  MoveTarget,
 } from "@/components/sprints/sprint-helpers";
 
-import { SendPreview } from "./parts";
+import { AssignIssuesForm } from "./assign-issues";
+import { Lines, Results, SendPreview, type Line } from "./parts";
 
 /** A change the lead can make to every chosen issue at once. */
-export type BulkAction =
-  "assign" | "assign_qa" | "assign_subtasks" | "status" | "move" | "comment";
+export type BulkAction = "assign" | "assign_qa" | "status" | "move" | "comment";
 
-const TITLES: Record<BulkAction, string> = {
-  assign: "Assign",
+/** Assigning has a form of its own: a story's Sub-tasks go with it. */
+type OneChange = Exclude<BulkAction, "assign">;
+
+const TITLES: Record<OneChange, string> = {
   assign_qa: "Set the QA of",
-  assign_subtasks: "Assign the Sub-tasks of",
   status: "Change the status of",
   move: "Move",
   comment: "Comment on",
 };
-const CONFIRM: Record<BulkAction, string> = {
-  assign: "Assign",
+const CONFIRM: Record<OneChange, string> = {
   assign_qa: "Set QA",
-  assign_subtasks: "Assign Sub-tasks",
   status: "Change status",
   move: "Move",
   comment: "Post comments",
@@ -63,81 +59,6 @@ const CONFIRM: Record<BulkAction, string> = {
 
 const ME = "me";
 const NOBODY = "nobody";
-
-/** One line of the preview: an issue and what will happen to it. */
-interface Line {
-  key: string;
-  summary: string;
-  /** What changes, e.g. "Omar Rahman → Nora Haddad". */
-  change: ReactNode;
-  /** Why this issue will be left out, when it will be. */
-  skipped?: string;
-}
-
-function Lines({ lines }: { lines: Array<Line> }) {
-  return (
-    <ul className="divide-y rounded-md border text-sm">
-      {lines.map((line) => (
-        <li
-          key={line.key}
-          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2"
-        >
-          <span className="font-mono text-xs">{line.key}</span>
-          <span className="text-muted-foreground min-w-0 flex-1 truncate">
-            {line.summary}
-          </span>
-          <span
-            className={
-              line.skipped ? "text-warning basis-full text-xs" : "basis-full"
-            }
-          >
-            {line.skipped ?? line.change}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Results({ results }: { results: JiraBulkResult["results"] }) {
-  const failed = results.filter((result) => !result.succeeded);
-  return (
-    <div className="space-y-3 text-sm">
-      <p>
-        {plural(results.length - failed.length, "issue")} changed.{" "}
-        <span className="text-destructive font-medium">
-          {plural(failed.length, "issue")} could not be.
-        </span>
-      </p>
-      <ul className="divide-y rounded-md border">
-        {results.map((result) => (
-          <li key={result.issueKey} className="flex gap-2 px-3 py-2">
-            {result.succeeded ? (
-              <CircleCheckIcon
-                aria-hidden
-                className="text-success mt-0.5 size-4 shrink-0"
-              />
-            ) : (
-              <CircleAlertIcon
-                aria-hidden
-                className="text-destructive mt-0.5 size-4 shrink-0"
-              />
-            )}
-            <span className="min-w-0">
-              <span className="font-mono text-xs">{result.issueKey}</span>{" "}
-              {result.succeeded ? result.summary : "Not changed"}
-              {result.error ? (
-                <span className="text-muted-foreground block text-xs break-words">
-                  {result.error}
-                </span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 /** The form inside the dialog: mounted fresh each time the dialog opens. */
 function BulkIssueForm({
@@ -147,7 +68,7 @@ function BulkIssueForm({
   qaField,
   onDone,
 }: {
-  action: BulkAction;
+  action: OneChange;
   /** The chosen issues, each with the Sub-tasks under it. */
   families: Array<IssueFamily>;
   moveTargets: Array<MoveTarget>;
@@ -161,7 +82,6 @@ function BulkIssueForm({
 
   const [previewing, setPreviewing] = useState(false);
   const [who, setWho] = useState("");
-  const [onlyUnheld, setOnlyUnheld] = useState(true);
   const [toStatus, setToStatus] = useState("");
   const [destination, setDestination] = useState("");
   const [body, setBody] = useState("");
@@ -170,17 +90,10 @@ function BulkIssueForm({
   const chosen = families.map((family) => family.issue);
   // What the change is sent for, which is not always what was ticked.
   const targets: Array<SprintIssue> =
-    action === "assign_subtasks"
-      ? families.flatMap((family) =>
-          family.subtasks.filter(
-            (subtask) =>
-              isOpen(subtask) && (!onlyUnheld || subtask.assignee === null)
-          )
-        )
-      : action === "move"
-        ? // A Sub-task is wherever its parent is.
-          chosen.filter((issue) => issue.parentKey === null)
-        : chosen;
+    action === "move"
+      ? // A Sub-task is wherever its parent is.
+        chosen.filter((issue) => issue.parentKey === null)
+      : chosen;
   const keys = targets.map((issue) => issue.key);
 
   const options = useBulkIssueOptions(keys, action === "status");
@@ -229,21 +142,19 @@ function BulkIssueForm({
 
   const sent = action === "status" ? keys.filter(reachable) : keys;
   const change: JiraBulkChange | null =
-    (action === "assign" || action === "assign_subtasks") && person
-      ? { type: "assign", to: person.choice }
-      : action === "assign_qa" && person
-        ? { type: "assign_qa", to: person.choice }
-        : action === "status" && toStatus
-          ? { type: "transition", toStatus }
-          : action === "move" && target
-            ? {
-                type: "move",
-                sprintId: target.sprintId,
-                sprintName: target.sprintId === null ? null : target.name,
-              }
-            : action === "comment" && body.trim()
-              ? { type: "comment", body, mentionAssignee: mention }
-              : null;
+    action === "assign_qa" && person
+      ? { type: "assign_qa", to: person.choice }
+      : action === "status" && toStatus
+        ? { type: "transition", toStatus }
+        : action === "move" && target
+          ? {
+              type: "move",
+              sprintId: target.sprintId,
+              sprintName: target.sprintId === null ? null : target.name,
+            }
+          : action === "comment" && body.trim()
+            ? { type: "comment", body, mentionAssignee: mention }
+            : null;
 
   const tooMany = targets.length > JIRA_BULK_LIMIT;
   const ready = change !== null && sent.length > 0 && !tooMany;
@@ -267,9 +178,6 @@ function BulkIssueForm({
     );
   };
 
-  const from = (issue: SprintIssue) =>
-    (action === "assign_qa" ? issue.qa : issue.assignee)?.displayName ??
-    "nobody";
   const lines: Array<Line> = targets.map((issue) => ({
     key: issue.key,
     summary: issue.summary,
@@ -282,40 +190,16 @@ function BulkIssueForm({
             ? mention && issue.assignee
               ? `Mentions ${issue.assignee.displayName}`
               : "No mention"
-            : `${from(issue)} → ${person?.name}`,
+            : `${issue.qa?.displayName ?? "nobody"} → ${person?.name}`,
     skipped:
       action === "status" && !reachable(issue.key)
         ? `Left as it is: Jira offers you no change to ${toStatus} from ${current.get(issue.key)?.status ?? issue.status}.`
         : undefined,
   }));
 
-  const personField = (label: string, description: string) => (
-    <FormField id="bulk-person" label={label} description={description}>
-      <SelectInput
-        id="bulk-person"
-        className="w-full"
-        placeholder="Choose…"
-        value={who}
-        onValueChange={setWho}
-        options={[
-          ...(me ? [{ value: ME, label: `Me (${me.displayName})` }] : []),
-          ...assignable.map((candidate) => ({
-            value: candidate.id,
-            label: candidate.displayName,
-          })),
-          {
-            value: NOBODY,
-            label: action === "assign_qa" ? "Nobody (clear it)" : "Nobody",
-          },
-        ]}
-      />
-    </FormField>
-  );
+  const qaName = qaField ?? "QA";
 
-  const noun =
-    action === "assign_subtasks"
-      ? plural(families.length, "issue")
-      : plural(targets.length, "issue");
+  const noun = plural(targets.length, "issue");
 
   return (
     <>
@@ -324,11 +208,9 @@ function BulkIssueForm({
           {TITLES[action]} {noun}
         </DialogTitle>
         <DialogDescription>
-          {action === "assign_subtasks"
-            ? `${plural(targets.length, "open Sub-task")} under ${chosen.map((issue) => issue.key).join(", ")}.`
-            : action === "move" && targets.length < chosen.length
-              ? `${plural(chosen.length - targets.length, "Sub-task")} left out: a Sub-task goes where its parent goes.`
-              : targets.map((issue) => issue.key).join(", ")}
+          {action === "move" && targets.length < chosen.length
+            ? `${plural(chosen.length - targets.length, "Sub-task")} left out: a Sub-task goes where its parent goes.`
+            : targets.map((issue) => issue.key).join(", ")}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -361,33 +243,30 @@ function BulkIssueForm({
           </div>
         ) : (
           <div className="space-y-4">
-            {action === "assign" ? (
-              personField(
-                "Assign to",
-                "Members with a Jira username are listed. Add others under Settings > Members."
-              )
-            ) : action === "assign_qa" ? (
-              personField(
-                `${qaField ?? "QA"} of each issue`,
-                `Sets Jira's "${qaField ?? "QA"}" field. The assignee stays as it is.`
-              )
-            ) : action === "assign_subtasks" ? (
-              <>
-                {personField(
-                  "Assign the Sub-tasks to",
-                  "The stories themselves keep their assignee."
-                )}
-                <Label className="flex items-center gap-2 font-normal">
-                  <Checkbox
-                    size="sm"
-                    checked={onlyUnheld}
-                    onCheckedChange={(checked) => {
-                      setOnlyUnheld(checked);
-                    }}
-                  />
-                  Only the Sub-tasks nobody holds yet
-                </Label>
-              </>
+            {action === "assign_qa" ? (
+              <FormField
+                id="bulk-person"
+                label={`${qaName} of each issue`}
+                description={`Sets Jira's "${qaName}" field. The assignee stays as it is.`}
+              >
+                <SelectInput
+                  id="bulk-person"
+                  className="w-full"
+                  placeholder="Choose…"
+                  value={who}
+                  onValueChange={setWho}
+                  options={[
+                    ...(me
+                      ? [{ value: ME, label: `Me (${me.displayName})` }]
+                      : []),
+                    ...assignable.map((candidate) => ({
+                      value: candidate.id,
+                      label: candidate.displayName,
+                    })),
+                    { value: NOBODY, label: "Nobody (clear it)" },
+                  ]}
+                />
+              </FormField>
             ) : action === "status" ? (
               statuses.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
@@ -464,11 +343,7 @@ function BulkIssueForm({
             )}
             {targets.length === 0 ? (
               <p className="text-muted-foreground text-sm">
-                {action === "assign_subtasks"
-                  ? onlyUnheld
-                    ? "Every open Sub-task here already has someone."
-                    : "These issues have no open Sub-tasks."
-                  : "Nothing here can take this change."}
+                Nothing here can take this change.
               </p>
             ) : tooMany ? (
               <p role="alert" className="text-destructive text-sm">
@@ -548,7 +423,9 @@ export function BulkIssueDialog({
       }}
     >
       <DialogContent>
-        {action === null ? null : (
+        {action === null ? null : action === "assign" ? (
+          <AssignIssuesForm families={families} onDone={onClose} />
+        ) : (
           <BulkIssueForm
             key={action}
             action={action}

@@ -64,11 +64,13 @@ const DEMO = {
       displayName: "Nora Haddad",
       jiraUsername: "nora.dev",
       gitlabUsername: "nora.dev",
+      disciplines: ["backend"],
     },
     {
       displayName: "Omar Rahman",
       jiraUsername: "omar.dev",
       gitlabUsername: "omar.dev",
+      disciplines: ["frontend", "backend"],
     },
     {
       displayName: "Lina Park",
@@ -119,6 +121,18 @@ for (const member of DEMO.members) {
     found ??
     ok(await call("POST", "/members", member), `Adding ${member.displayName}`);
   memberIds.set(member.displayName, row.id);
+  // A demo Member from before teamwise asked what each one works on.
+  if (found && found.disciplines.length === 0 && member.disciplines) {
+    ok(
+      await call("PATCH", `/members/${found.id}`, {
+        displayName: found.displayName,
+        jiraUsername: found.jiraUsername ?? "",
+        gitlabUsername: found.gitlabUsername ?? "",
+        disciplines: member.disciplines,
+      }),
+      `Saying what ${member.displayName} works on`
+    );
+  }
 }
 
 const existingProjects = ok(await call("GET", "/projects"), "Listing Projects");

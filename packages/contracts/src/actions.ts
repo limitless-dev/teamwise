@@ -49,6 +49,17 @@ export type AssigneeChoice = z.infer<typeof assigneeChoiceSchema>;
 /** One change made to several Jira issues on a single confirmation. */
 export const jiraBulkChangeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("assign"), to: assigneeChoiceSchema }),
+  z.object({
+    type: z.literal("assign_each"),
+    /**
+     * The issues shared out between people, as when a story goes to one
+     * and its Sub-tasks to others. Each share goes to one person.
+     */
+    shares: z
+      .array(z.object({ to: assigneeChoiceSchema, issueKeys: issueKeysSchema }))
+      .min(1)
+      .max(JIRA_BULK_LIMIT),
+  }),
   z.object({ type: z.literal("assign_qa"), to: assigneeChoiceSchema }),
   z.object({
     type: z.literal("transition"),

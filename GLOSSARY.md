@@ -16,6 +16,10 @@ _Avoid_: Squad, group, GitLab group
 A person the team lead works with, identified by their Jira username and GitLab username. A **Member** may belong to several **Teams**.
 _Avoid_: User, developer, assignee
 
+**Discipline**:
+What a **Member** works on: frontend, backend, or both. The lead says it for each **Member**; one nobody has said anything about has none. It decides nothing by itself: it is how teamwise knows which **Parts** of a story to offer to the person the story goes to.
+_Avoid_: Role, specialty, stack, Category (that is a **Repository**'s)
+
 **Jira Source**:
 A Jira project key or board ID that the team lead attaches to a **Project** by hand, naming where that **Project**'s issues and sprints live.
 _Avoid_: Jira ID, Jira project
@@ -107,6 +111,10 @@ _Avoid_: Icebox, unplanned, open issues
 **Sub-task**:
 An issue that belongs to one parent issue, usually a story, and carries one person's part of it. It is wherever its parent is: in the same sprint, or the **Backlog**. A sprint's progress counts parents; a **Member**'s workload counts the **Sub-tasks** they hold.
 _Avoid_: Task (a Jira issue type of its own), child issue
+
+**Part**:
+The share of a story a **Sub-task** says it is, read from how its summary opens: the team writes "frontend - <story>" and "backend - <story>". A **Part** may be a **Discipline** or anything else the team writes there, and a **Sub-task** whose summary opens with none has none.
+_Avoid_: Kind, type, component, layer
 
 **QA**:
 The person who tests an issue, named in a Jira field of its own beside the assignee, who is usually the developer. An issue need not have one.

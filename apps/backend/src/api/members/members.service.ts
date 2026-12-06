@@ -1,6 +1,10 @@
 import { ConflictException, Injectable } from "@nestjs/common";
 
-import type { Member, MemberData } from "@teamwise/contracts";
+import {
+  disciplineSchema,
+  type Member,
+  type MemberData,
+} from "@teamwise/contracts";
 
 import type { Prisma } from "../../generated/prisma/client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
@@ -21,6 +25,11 @@ function toMember(row: MemberRow): Member {
     displayName: row.displayName,
     jiraUsername: row.jiraUsername,
     gitlabUsername: row.gitlabUsername,
+    // Stored as text, so a value from another version is simply not read.
+    disciplines: row.disciplines.flatMap((stored) => {
+      const known = disciplineSchema.safeParse(stored);
+      return known.success ? [known.data] : [];
+    }),
     teams: row.teams
       .map(({ team }) => ({
         id: team.id,

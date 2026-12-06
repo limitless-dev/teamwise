@@ -190,15 +190,12 @@ function ReviewShortcuts({ filters }: { filters: TableFilters<Column> }) {
 /** What can be done with the ticked issues, shown while any are ticked. */
 function SelectionBar({
   chosen,
-  subtasks,
   canMove,
   hasQa,
   onAction,
   onClear,
 }: {
   chosen: Array<SprintIssue>;
-  /** How many open Sub-tasks the ticked issues have between them. */
-  subtasks: number;
   canMove: boolean;
   hasQa: boolean;
   onAction: (action: BulkAction) => void;
@@ -232,13 +229,6 @@ function SelectionBar({
             "assign_qa",
             "Set QA",
             <FlaskConicalIcon data-icon="inline-start" />
-          )
-        : null}
-      {subtasks > 0
-        ? action(
-            "assign_subtasks",
-            "Assign Sub-tasks",
-            <ListChecksIcon data-icon="inline-start" />
           )
         : null}
       {action(
@@ -512,10 +502,6 @@ export function IssueTable({
       {chosen.length > 0 ? (
         <SelectionBar
           chosen={chosen}
-          subtasks={
-            chosenFamilies.flatMap((family) => family.subtasks.filter(isOpen))
-              .length
-          }
           canMove={
             moveTargets.length > 0 &&
             chosen.some((issue) => issue.parentKey === null)
@@ -697,9 +683,9 @@ export function IssueTable({
                         ...(subtasks.some(isOpen)
                           ? [
                               {
-                                label: "Assign its Sub-tasks",
+                                label: "Assign with its Sub-tasks",
                                 icon: <ListChecksIcon />,
-                                onSelect: one("assign_subtasks", family),
+                                onSelect: one("assign", family),
                               },
                             ]
                           : []),

@@ -416,20 +416,31 @@ export const SIM_JIRA = {
       links: [{ type: "Blocks", direction: "inward", key: "ATLAS-151" }],
     }),
     // Sub-tasks: how a story is split between the people working on it.
-    issue("ATLAS-171", "Sub-task", "Company details form and its validation", {
-      status: "In Progress",
-      assignee: jiraRef(PEOPLE.nora.jira, PEOPLE.nora.name),
-      parent: "ATLAS-142",
-      updated: 5 * HOUR,
-      statusChanged: 1 * DAY,
-    }),
-    issue("ATLAS-172", "Sub-task", "Save the company details through the API", {
-      status: "To Do",
-      assignee: null,
-      parent: "ATLAS-142",
-      updated: 2 * DAY,
-      statusChanged: 2 * DAY,
-    }),
+    // Some say their part the way the team writes it: "frontend - <story>".
+    issue(
+      "ATLAS-171",
+      "Sub-task",
+      "frontend - Onboarding wizard: company details step",
+      {
+        status: "In Progress",
+        assignee: jiraRef(PEOPLE.nora.jira, PEOPLE.nora.name),
+        parent: "ATLAS-142",
+        updated: 5 * HOUR,
+        statusChanged: 1 * DAY,
+      }
+    ),
+    issue(
+      "ATLAS-172",
+      "Sub-task",
+      "backend - Onboarding wizard: company details step",
+      {
+        status: "To Do",
+        assignee: null,
+        parent: "ATLAS-142",
+        updated: 2 * DAY,
+        statusChanged: 2 * DAY,
+      }
+    ),
     issue("ATLAS-173", "Sub-task", "Test the company details step", {
       status: "To Do",
       assignee: LINA_JIRA,
@@ -437,20 +448,30 @@ export const SIM_JIRA = {
       updated: 2 * DAY,
       statusChanged: 2 * DAY,
     }),
-    issue("ATLAS-174", "Sub-task", "Plan cards and the price table", {
-      status: "To Do",
-      assignee: null,
-      parent: "ATLAS-155",
-      updated: 6 * DAY,
-      statusChanged: 6 * DAY,
-    }),
-    issue("ATLAS-175", "Sub-task", "Store the chosen plan on the account", {
-      status: "To Do",
-      assignee: null,
-      parent: "ATLAS-155",
-      updated: 6 * DAY,
-      statusChanged: 6 * DAY,
-    }),
+    issue(
+      "ATLAS-174",
+      "Sub-task",
+      "frontend - Onboarding wizard: choose a plan step",
+      {
+        status: "To Do",
+        assignee: null,
+        parent: "ATLAS-155",
+        updated: 6 * DAY,
+        statusChanged: 6 * DAY,
+      }
+    ),
+    issue(
+      "ATLAS-175",
+      "Sub-task",
+      "backend - Onboarding wizard: choose a plan step",
+      {
+        status: "To Do",
+        assignee: null,
+        parent: "ATLAS-155",
+        updated: 6 * DAY,
+        statusChanged: 6 * DAY,
+      }
+    ),
     // Planned into the sprint that has not started.
     issue("ATLAS-164", "Story", "Onboarding wizard: connect a payment method", {
       status: "To Do",

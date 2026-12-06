@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PencilIcon, PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import type { Member } from "@teamwise/contracts";
+import { DISCIPLINE_LABELS, type Member } from "@teamwise/contracts";
 import {
   Badge,
   Button,
@@ -47,6 +47,7 @@ function matches(member: Member, words: ReadonlyArray<string>): boolean {
     member.displayName,
     member.jiraUsername,
     member.gitlabUsername,
+    ...member.disciplines,
     ...member.teams.flatMap((team) => [team.name, team.projectName]),
   ]
     .join(" ")
@@ -149,6 +150,7 @@ function MembersPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Jira username</TableHead>
                     <TableHead>GitLab username</TableHead>
+                    <TableHead>Works on</TableHead>
                     <TableHead>Teams</TableHead>
                     <TableHead className="w-0">
                       <span className="sr-only">Actions</span>
@@ -169,6 +171,15 @@ function MembersPage() {
                       </TableCell>
                       <TableCell className="font-mono text-xs">
                         {member.gitlabUsername ?? <Missing />}
+                      </TableCell>
+                      <TableCell>
+                        {member.disciplines.length === 0 ? (
+                          <Missing />
+                        ) : (
+                          member.disciplines
+                            .map((discipline) => DISCIPLINE_LABELS[discipline])
+                            .join(", ")
+                        )}
                       </TableCell>
                       <TableCell>
                         {member.teams.length === 0 ? (

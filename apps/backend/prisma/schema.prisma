@@ -46,6 +46,8 @@ model Member {
   displayName    String
   jiraUsername   String?  @unique
   gitlabUsername String?  @unique
+  /// What they work on: "frontend", "backend", both, or nothing said yet.
+  disciplines    String[] @default([])
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
 
