@@ -25,6 +25,7 @@ function repository(
   return {
     repositoryId: `00000000-0000-4000-8000-${String(ids).padStart(12, "0")}`,
     name,
+    titled: false,
     gitlabPath: `group/${name}`,
     productionBranch: "master",
     releases: releases.map(([tag, days, commits]) => ({

@@ -7,7 +7,7 @@ import type { GitlabPipeline } from "../integrations/gitlab/gitlab.schemas";
 import { PARALLEL, type Collected, type Collector } from "./collector";
 import { mapLimit, ProblemLog, toIso } from "./helpers";
 import type { PipelinesSnapshot } from "./snapshots";
-import { allRepositories, gitlabRef, type Workspace } from "./workspace";
+import { gitlabRef, repositoriesRead, type Workspace } from "./workspace";
 
 const toState = (pipeline: GitlabPipeline): PipelineState => ({
   id: pipeline.id,
@@ -26,7 +26,7 @@ export class PipelinesCollector implements Collector<PipelinesSnapshot> {
     const byEnvironment: PipelinesSnapshot["byEnvironment"] = {};
 
     await mapLimit(
-      allRepositories(workspace).filter(
+      repositoriesRead(workspace, "environments").filter(
         ({ repository }) => repository.environments.length > 0
       ),
       PARALLEL,

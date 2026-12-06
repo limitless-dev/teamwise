@@ -18,6 +18,7 @@ import {
 
 import { formatDateTime, formatPercent, plural, timeAgo } from "@/lib/format";
 import { ExternalLink, PipelineStatus } from "@/components/dashboard/markers";
+import { CategoryBadges } from "@/components/repositories/category-badges";
 
 import { OutcomeBar } from "./outcome-bar";
 import { SuitesTable } from "./suites-table";
@@ -124,12 +125,13 @@ export function RepositoryTestsCard({
   return (
     <Card className="gap-5 has-[[data-slot=accordion-item]]:pb-0">
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3>
             <ExternalLink href={repository.webUrl}>
               {repository.name}
             </ExternalLink>
           </h3>
+          <CategoryBadges repositoryId={repository.repositoryId} />
         </CardTitle>
         <CardDescription className="font-mono text-xs">
           {repository.gitlabPath}

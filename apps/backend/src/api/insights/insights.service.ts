@@ -31,8 +31,11 @@ import {
   type CodeSnapshot,
 } from "../../collect/snapshots";
 import {
-  allRepositories,
+  excludedFrom,
   loadWorkspace,
+  naming,
+  projectsRead,
+  repositoriesRead,
   type Workspace,
   type WorkspaceRepository,
 } from "../../collect/workspace";
@@ -117,7 +120,9 @@ export class InsightsService {
     const rows = await this.prisma.author.findMany();
     const sorted = new Map(rows.map((row) => [row.email, row]));
     const authors = new Map<string, Author>();
-    for (const { repository } of allRepositories(workspace)) {
+    // An Author seen only in a Repository Excluded from Insights is not
+    // listed; what the lead said of them is kept for when it comes back.
+    for (const { repository } of repositoriesRead(workspace, "insights")) {
       for (const seen of code?.repositories[repository.id]?.authors ?? []) {
         const known = authors.get(seen.email);
         if (known) {
@@ -129,8 +134,8 @@ export class InsightsService {
             known.lastAt = seen.lastAt;
             known.name = seen.name;
           }
-          if (!known.repositories.includes(repository.name)) {
-            known.repositories.push(repository.name);
+          if (!known.repositories.includes(repository.label)) {
+            known.repositories.push(repository.label);
           }
           continue;
         }
@@ -148,7 +153,7 @@ export class InsightsService {
           commits: seen.commits,
           firstAt: seen.firstAt,
           lastAt: seen.lastAt,
-          repositories: [repository.name],
+          repositories: [repository.label],
           suggestion: null,
         });
       }
@@ -296,7 +301,7 @@ export class InsightsService {
   ): RepositoryDebt {
     const base = {
       repositoryId: repository.id,
-      name: repository.name,
+      ...naming(repository),
       gitlabPath: repository.gitlabPath,
       webUrl: repository.webUrl,
     };
@@ -461,7 +466,7 @@ export class InsightsService {
       windowDays: code?.windowDays ?? settings.thresholds.codeWindowDays,
       hotspotChanges: settings.thresholds.hotspotChanges,
       markerCount: settings.thresholds.markerCount,
-      projects: workspace.projects
+      projects: projectsRead(workspace, "insights")
         .filter((project) => project.repositories.length > 0)
         .map((project) => ({
           projectId: project.id,
@@ -477,6 +482,7 @@ export class InsightsService {
             })
           ),
         })),
+      excluded: excludedFrom(workspace, "insights"),
       issues: withoutPlaceholders(code?.issues ?? {}, settings.placeholders),
       unsortedAuthors: authors.filter(
         (author) => author.standing === "unsorted"
@@ -546,7 +552,7 @@ export class InsightsService {
     const holding = new Set<string>();
     const suggestions: ReviewSuggestion[] = [];
 
-    const projects = workspace.projects
+    const projects = projectsRead(workspace, "insights")
       .filter((project) => project.repositories.length > 0)
       .map((project) => {
         const inTeams = new Set(
@@ -573,7 +579,7 @@ export class InsightsService {
               );
               const base = {
                 repositoryId: repository.id,
-                name: repository.name,
+                ...naming(repository),
                 gitlabPath: repository.gitlabPath,
                 webUrl: repository.webUrl,
                 problem:
@@ -664,6 +670,7 @@ export class InsightsService {
         .map((member) => ({ memberId: member.id, name: member.displayName })),
       projects,
       suggestions,
+      excluded: excludedFrom(workspace, "insights"),
       unsortedAuthors: authors.filter(
         (author) => author.standing === "unsorted"
       ).length,

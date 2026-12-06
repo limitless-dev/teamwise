@@ -27,6 +27,7 @@ import {
 } from "@/hooks/api/use-dashboards";
 import { useKnowledge } from "@/hooks/api/use-insights";
 import { useProjects } from "@/hooks/api/use-projects";
+import { useRepositoryLookup } from "@/hooks/api/use-repositories";
 import { useFilters, type Facet } from "@/hooks/use-table";
 import {
   FilterResults,
@@ -44,6 +45,8 @@ import {
   statusOf,
 } from "@/components/merge-requests/status";
 import { StatusSummary } from "@/components/merge-requests/status-summary";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { repositoryFacets } from "@/components/repositories/repository-filters";
 
 type Tab = "open" | "merged";
 
@@ -112,7 +115,27 @@ function MergeRequestsPage() {
   );
   const merged = view?.merged ?? NONE;
   const inTab = tab === "merged" ? merged : open;
-  const filters = useFilters(inTab, FACETS);
+  const lookup = useRepositoryLookup();
+  const facets = useMemo(() => {
+    const { repository, category } = repositoryFacets<MergeRequest>(
+      lookup,
+      (mergeRequest) => mergeRequest.repositoryId
+    );
+    const { status, project, ...rest } = FACETS;
+    // In the order the panel lists them: where it is, then who and what.
+    return { status, project, repository, category, ...rest };
+  }, [lookup]);
+  const filters = useFilters(inTab, facets, lookup);
+  // A review is suggested from the code; a Repository whose Merge Requests
+  // are not listed here has none to suggest it for.
+  const suggestions = useMemo(() => {
+    const unlisted = new Set(
+      (view?.excluded ?? []).map((repository) => repository.repositoryId)
+    );
+    return (knowledge.data?.suggestions ?? []).filter(
+      (suggestion) => !unlisted.has(suggestion.repositoryId)
+    );
+  }, [knowledge.data?.suggestions, view?.excluded]);
   const filtered = filters.filtered;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown =
@@ -122,6 +145,7 @@ function MergeRequestsPage() {
           const text = [
             mergeRequest.title,
             mergeRequest.reference,
+            mergeRequest.repositoryName,
             mergeRequest.sourceBranch,
             mergeRequest.targetBranch,
             mergeRequest.author?.name ?? "",
@@ -234,9 +258,7 @@ function MergeRequestsPage() {
           ) : (
             <>
               {tab === "open" ? (
-                <ReviewSuggestions
-                  suggestions={knowledge.data?.suggestions ?? []}
-                />
+                <ReviewSuggestions suggestions={suggestions} />
               ) : null}
               <Card className="gap-0 py-0">
                 {tab === "open" ? (
@@ -257,6 +279,8 @@ function MergeRequestsPage() {
               </Card>
             </>
           )}
+
+          <ExcludedNote excluded={view.excluded} from="Merge Requests" />
         </>
       )}
     </Page>

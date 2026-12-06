@@ -35,6 +35,7 @@ function event(daysFromToday: number, index: number): TimelineEvent {
     person: null,
     note: null,
     projectName: "Atlas",
+    repositoryId: null,
     url: null,
     overdue: false,
   };

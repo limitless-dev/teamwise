@@ -24,6 +24,7 @@ describe("summarise", () => {
   ): TestsView["projects"][number]["repositories"][number] => ({
     repositoryId: "00000000-0000-4000-8000-000000000001",
     name,
+    titled: false,
     gitlabPath: `group/${name}`,
     webUrl: null,
     coverage: {
@@ -65,6 +66,7 @@ describe("summarise", () => {
           ],
         },
       ],
+      excluded: [],
       freshness: [],
     });
 

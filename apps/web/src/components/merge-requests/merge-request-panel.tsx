@@ -49,6 +49,7 @@ import {
 } from "@/hooks/api/use-ai";
 import { useMergeRequestComments } from "@/hooks/api/use-merge-requests";
 import { useNaming } from "@/hooks/use-naming";
+import { useShownReference } from "@/hooks/use-shown-reference";
 import { AiNoteText } from "@/components/ai/ai-note";
 import { QueryError } from "@/components/layout/query-error";
 
@@ -448,6 +449,7 @@ function Summaries({
 
 function PanelContent({ request }: { request: PanelRequest }) {
   const { target } = request;
+  const reference = useShownReference()(target.reference);
   const ai = useAiStatus();
   const withSummary = ai.data?.configured === true;
   const [tab, setTab] = useState<PanelTab>(request.tab);
@@ -458,10 +460,10 @@ function PanelContent({ request }: { request: PanelRequest }) {
     <>
       <SheetHeader className="pe-14">
         <SheetDescription className="font-mono text-xs">
-          {target.reference}
+          {reference}
         </SheetDescription>
         <SheetTitle className="text-pretty wrap-anywhere">
-          {target.title ?? `Merge Request ${target.reference}`}
+          {target.title ?? `Merge Request ${reference}`}
         </SheetTitle>
       </SheetHeader>
       <Tabs

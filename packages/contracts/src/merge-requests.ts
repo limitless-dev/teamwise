@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { idSchema, timestampSchema } from "./common";
 import { issueDirectorySchema } from "./issues";
+import { excludedRepositorySchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 export const personRefSchema = z.object({
@@ -39,10 +40,11 @@ export const mergeRequestSchema = z.object({
   iid: z.number().int(),
   gitlabProjectId: z.number().int(),
   repositoryId: idSchema,
+  /** The Repository's Title, or GitLab's name when the lead gave it none. */
   repositoryName: z.string(),
   projectId: idSchema,
   projectName: z.string(),
-  /** e.g. "atlas/backend!318". */
+  /** As GitLab writes it, e.g. "atlas/backend!318". */
   reference: z.string(),
   title: z.string(),
   url: z.string(),
@@ -83,6 +85,8 @@ export const mergeRequestsViewSchema = z.object({
   /** Merged within the last weeks, newest first. */
   merged: z.array(mergeRequestSchema),
   staleAfterDays: z.number().int(),
+  /** Repositories the lead Excluded from Merge Requests. */
+  excluded: z.array(excludedRepositorySchema),
   issues: issueDirectorySchema,
   freshness: z.array(freshnessSchema),
 });

@@ -33,8 +33,8 @@ import type {
   ReviewedChange,
 } from "./snapshots";
 import {
-  allRepositories,
   gitlabRef,
+  repositoriesRead,
   type Workspace,
   type WorkspaceRepository,
 } from "./workspace";
@@ -231,110 +231,109 @@ export class CodeCollector implements Collector<CodeSnapshot> {
       this.keys.finder(workspace),
     ]);
     const windowDays = thresholds.codeWindowDays;
+    // A Repository Excluded from Insights is not read, and its clone goes
+    // the way a removed Repository's does.
+    const read = repositoriesRead(workspace, "insights");
     await this.clones.keepOnly(
-      allRepositories(workspace).map(({ repository }) => repository.gitlabPath)
+      read.map(({ repository }) => repository.gitlabPath)
     );
     const repositories: CodeSnapshot["repositories"] = {};
     /** Per Repository, per file: the issue keys its changes named. */
     const named = new Map<string, Map<string, Map<string, number>>>();
 
-    await mapLimit(
-      allRepositories(workspace),
-      CLONES_AT_ONCE,
-      async ({ repository }) => {
-        const fetched = await log.attempt(
-          "gitlab",
-          `Clone of ${repository.gitlabPath}`,
-          () => this.clones.sync(repository.gitlabPath)
-        );
-        if (!fetched.ok) return;
-        const clone = fetched.value;
-        const branch =
-          (await clone.branch(repository.coverageBranch)) ??
-          (repository.defaultBranch
-            ? await clone.branch(repository.defaultBranch)
-            : null);
-        if (!branch) {
-          log.problems.push({
-            system: "gitlab",
-            subject: `Clone of ${repository.gitlabPath}`,
-            message: `The clone has no branch ${repository.coverageBranch}, so its history was not read.`,
-            failureKind: "not_found",
-          });
-          return;
-        }
-
-        const [changes, authors, lines, markers] = await Promise.all([
-          readChanges(clone, branch, windowDays, findKeys),
-          readAuthors(clone, branch),
-          readLineCounts(clone, branch),
-          readMarkers(clone, branch),
-        ]);
-
-        const knowledge = await this.knowledge(
-          repository,
-          clone,
-          branch,
-          lines,
-          windowDays,
-          log
-        );
-
-        const folders = new Map<string, { files: number; lines: number }>();
-        for (const [path, count] of lines) {
-          const folder = folderOf(path);
-          const totals = folders.get(folder) ?? { files: 0, lines: 0 };
-          totals.files += 1;
-          totals.lines += count;
-          folders.set(folder, totals);
-        }
-
-        // A file deleted since has a history but no lines: it is not debt.
-        const paths = [...lines.keys()].filter(
-          (path) => changes.files.has(path) || markers.has(path)
-        );
-        paths.sort(
-          (a, b) =>
-            (changes.files.get(b)?.changes ?? 0) -
-              (changes.files.get(a)?.changes ?? 0) ||
-            (markers.get(b)?.length ?? 0) - (markers.get(a)?.length ?? 0)
-        );
-        const fileKeys = new Map<string, Map<string, number>>();
-        const files: CodeFile[] = paths.slice(0, KEEP_FILES).map((path) => {
-          const history = changes.files.get(path);
-          const notes = markers.get(path) ?? [];
-          if (history?.keys.size) fileKeys.set(path, history.keys);
-          return {
-            path,
-            lines: lines.get(path) ?? 0,
-            changes: history?.changes ?? 0,
-            churn: history?.churn ?? 0,
-            fixes: [],
-            authors: [...(history?.authors ?? [])]
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, KEEP_AUTHORS_PER_FILE)
-              .map(([email]) => email),
-            lastChangedAt: history?.lastChangedAt ?? null,
-            markers: notes.length,
-            samples: notes.slice(0, KEEP_SAMPLES),
-          };
+    await mapLimit(read, CLONES_AT_ONCE, async ({ repository }) => {
+      const fetched = await log.attempt(
+        "gitlab",
+        `Clone of ${repository.gitlabPath}`,
+        () => this.clones.sync(repository.gitlabPath)
+      );
+      if (!fetched.ok) return;
+      const clone = fetched.value;
+      const branch =
+        (await clone.branch(repository.coverageBranch)) ??
+        (repository.defaultBranch
+          ? await clone.branch(repository.defaultBranch)
+          : null);
+      if (!branch) {
+        log.problems.push({
+          system: "gitlab",
+          subject: `Clone of ${repository.gitlabPath}`,
+          message: `The clone has no branch ${repository.coverageBranch}, so its history was not read.`,
+          failureKind: "not_found",
         });
-        named.set(repository.id, fileKeys);
-
-        repositories[repository.id] = {
-          branch,
-          commits: changes.commits,
-          lastCommitAt: changes.lastCommitAt,
-          folders: [...folders]
-            .map(([path, totals]) => ({ path, ...totals }))
-            .sort((a, b) => a.path.localeCompare(b.path)),
-          files,
-          authors,
-          knowledge,
-          recent: changes.recent,
-        } satisfies CodeRepository;
+        return;
       }
-    );
+
+      const [changes, authors, lines, markers] = await Promise.all([
+        readChanges(clone, branch, windowDays, findKeys),
+        readAuthors(clone, branch),
+        readLineCounts(clone, branch),
+        readMarkers(clone, branch),
+      ]);
+
+      const knowledge = await this.knowledge(
+        repository,
+        clone,
+        branch,
+        lines,
+        windowDays,
+        log
+      );
+
+      const folders = new Map<string, { files: number; lines: number }>();
+      for (const [path, count] of lines) {
+        const folder = folderOf(path);
+        const totals = folders.get(folder) ?? { files: 0, lines: 0 };
+        totals.files += 1;
+        totals.lines += count;
+        folders.set(folder, totals);
+      }
+
+      // A file deleted since has a history but no lines: it is not debt.
+      const paths = [...lines.keys()].filter(
+        (path) => changes.files.has(path) || markers.has(path)
+      );
+      paths.sort(
+        (a, b) =>
+          (changes.files.get(b)?.changes ?? 0) -
+            (changes.files.get(a)?.changes ?? 0) ||
+          (markers.get(b)?.length ?? 0) - (markers.get(a)?.length ?? 0)
+      );
+      const fileKeys = new Map<string, Map<string, number>>();
+      const files: CodeFile[] = paths.slice(0, KEEP_FILES).map((path) => {
+        const history = changes.files.get(path);
+        const notes = markers.get(path) ?? [];
+        if (history?.keys.size) fileKeys.set(path, history.keys);
+        return {
+          path,
+          lines: lines.get(path) ?? 0,
+          changes: history?.changes ?? 0,
+          churn: history?.churn ?? 0,
+          fixes: [],
+          authors: [...(history?.authors ?? [])]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, KEEP_AUTHORS_PER_FILE)
+            .map(([email]) => email),
+          lastChangedAt: history?.lastChangedAt ?? null,
+          markers: notes.length,
+          samples: notes.slice(0, KEEP_SAMPLES),
+        };
+      });
+      named.set(repository.id, fileKeys);
+
+      repositories[repository.id] = {
+        branch,
+        commits: changes.commits,
+        lastCommitAt: changes.lastCommitAt,
+        folders: [...folders]
+          .map(([path, totals]) => ({ path, ...totals }))
+          .sort((a, b) => a.path.localeCompare(b.path)),
+        files,
+        authors,
+        knowledge,
+        recent: changes.recent,
+      } satisfies CodeRepository;
+    });
 
     // Which of the issues named are bugs: only Jira knows.
     const counts = new Map<string, number>();

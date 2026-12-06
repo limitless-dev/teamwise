@@ -20,8 +20,8 @@ import { IssueLookupService } from "./issue-lookup.service";
 import { KnownIssueKeys } from "./known-issue-keys";
 import type { MergeRequestsSnapshot } from "./snapshots";
 import {
-  allRepositories,
   gitlabRef,
+  repositoriesRead,
   type Workspace,
   type WorkspaceProject,
   type WorkspaceRepository,
@@ -49,7 +49,7 @@ function toMergeRequest(
     iid: mr.iid,
     gitlabProjectId: mr.project_id,
     repositoryId: repository.id,
-    repositoryName: repository.name,
+    repositoryName: repository.label,
     projectId: project.id,
     projectName: project.name,
     reference: mergeRequestReference(mr.web_url, mr.iid),
@@ -100,7 +100,7 @@ export class MergeRequestsCollector implements Collector<MergeRequestsSnapshot> 
     const merged: MergeRequest[] = [];
 
     await mapLimit(
-      allRepositories(workspace),
+      repositoriesRead(workspace, "mergeRequests"),
       PARALLEL,
       async ({ project, repository }) => {
         const ref = gitlabRef(repository);

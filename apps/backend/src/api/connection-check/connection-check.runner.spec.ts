@@ -458,6 +458,28 @@ describe("ConnectionCheckRunner against the simulator", () => {
     });
   });
 
+  it("asks nothing about what a Repository is Excluded from", async () => {
+    const [backend] = targets.repositories;
+    const results = byId(
+      await runner().run({
+        jiraSources: [],
+        repositories: [{ ...backend!, excluded: ["tests", "insights"] }],
+      })
+    );
+    const asked = [...results.keys()]
+      .filter((id) => id.startsWith("gitlab.repository.r-1."))
+      .map((id) => id.split(".").at(-1));
+
+    expect(asked).toEqual([
+      "project",
+      "environments",
+      "gaps",
+      "releases",
+      "vulnerabilities",
+      "merge-requests",
+    ]);
+  });
+
   it("skips a Repository's other checks when the Repository itself cannot be read", async () => {
     const results = byId(await runner().run(targets));
 

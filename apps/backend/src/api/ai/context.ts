@@ -10,6 +10,8 @@ import type {
   VulnerabilitiesView,
 } from "@teamwise/contracts";
 
+import { withPath } from "../../collect/workspace";
+
 // Turns what the screens show into compact plain text for a model to read.
 // Deliberately free of "3 hours ago" style phrases: the same data must give
 // the same text, so a note can tell whether its input has changed.
@@ -55,7 +57,7 @@ export function environmentsText(
         .filter((env) => env.pipeline?.status === "failed")
         .map((env) => env.name);
       lines.push(
-        `- ${project.projectName} / ${repository.name}: Environments ${list(repository.environments.map((env) => `${env.name} (pipeline ${env.pipeline?.status ?? "none"})`))}${failing.length > 0 ? `. FAILED pipeline on ${list(failing)}` : ""}`
+        `- ${project.projectName} / ${withPath(repository)}: Environments ${list(repository.environments.map((env) => `${env.name} (pipeline ${env.pipeline?.status ?? "none"})`))}${failing.length > 0 ? `. FAILED pipeline on ${list(failing)}` : ""}`
       );
       for (const gap of repository.gaps) {
         const path = `${names.get(gap.sourceEnvironmentId)} to ${names.get(gap.targetEnvironmentId)}`;
@@ -181,7 +183,7 @@ export function releasesText(view: ReleasesView): string[] {
     for (const repository of project.repositories) {
       const [latest] = repository.releases;
       lines.push(
-        `- ${project.projectName} / ${repository.name}: ${repository.releases.length} Releases${latest ? `, latest ${latest.tag} on ${day(latest.at)}${latest.issueKeys.length > 0 ? ` containing ${list(latest.issueKeys, 8)}` : ""}` : ""}${repository.unreleased ? `; ${repository.unreleased.count} unreleased commits on ${repository.productionBranch ?? "the default branch"}` : ""}`
+        `- ${project.projectName} / ${withPath(repository)}: ${repository.releases.length} Releases${latest ? `, latest ${latest.tag} on ${day(latest.at)}${latest.issueKeys.length > 0 ? ` containing ${list(latest.issueKeys, 8)}` : ""}` : ""}${repository.unreleased ? `; ${repository.unreleased.count} unreleased commits on ${repository.productionBranch ?? "the default branch"}` : ""}`
       );
     }
     const planned = project.versions.filter((version) => !version.released);
@@ -237,7 +239,7 @@ export function testsText(
         parts.push("no coverage reported");
       }
       lines.push(
-        `- ${project.projectName} / ${repository.name}: ${parts.join("; ")}`
+        `- ${project.projectName} / ${withPath(repository)}: ${parts.join("; ")}`
       );
       if (options.cases && tests?.tally) {
         const failed = tests.cases.filter((test) => test.status === "failed");
@@ -285,7 +287,7 @@ export function vulnerabilitiesText(view: VulnerabilitiesView): string[] {
         }
       }
       lines.push(
-        `- ${project.projectName} / ${repository.name}: ${parts.join("; ")}`
+        `- ${project.projectName} / ${withPath(repository)}: ${parts.join("; ")}`
       );
     }
   }

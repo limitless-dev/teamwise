@@ -6,6 +6,7 @@ import {
   type ConnectionCheckReport,
 } from "@teamwise/contracts";
 
+import { readExclusions } from "../../collect/workspace";
 import type { AppConfig } from "../../config/config";
 import { APP_CONFIG } from "../../config/config.module";
 import { RepositoryClones } from "../../integrations/git/repository-clones";
@@ -171,7 +172,11 @@ export class ConnectionCheckService {
             environments: { orderBy: { position: "asc" } },
             deploymentPaths: { include: { source: true, target: true } },
           },
-          orderBy: [{ project: { name: "asc" } }, { name: "asc" }],
+          orderBy: [
+            { project: { name: "asc" } },
+            { position: "asc" },
+            { name: "asc" },
+          ],
         }),
       ]);
       return {
@@ -184,11 +189,12 @@ export class ConnectionCheckService {
         })),
         repositories: repositories.map((repository) => ({
           id: repository.id,
-          name: repository.name,
+          name: repository.title ?? repository.name,
           gitlabPath: repository.gitlabPath,
           gitlabProjectId: repository.gitlabProjectId,
           coverageBranch: repository.coverageBranch,
           projectName: repository.project.name,
+          excluded: readExclusions(repository.excluded),
           environments: repository.environments.map(({ name, branch }) => ({
             name,
             branch,

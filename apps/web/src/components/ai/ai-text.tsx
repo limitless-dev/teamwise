@@ -16,6 +16,8 @@ import {
   TooltipTrigger,
 } from "@teamwise/ui";
 
+import { useShownReference } from "@/hooks/use-shown-reference";
+
 import { referenceSplitter } from "./text";
 
 /** As much of a Markdown tree as the pass below touches. */
@@ -35,7 +37,10 @@ const text = (value: string): MarkdownNode => ({ type: "text", value });
  * a reference teamwise knows becomes a link to it, and a line break stays a
  * line break, since a model that was not writing Markdown meant it as one.
  */
-function withReferences(references: ReadonlyArray<AiReference>) {
+function withReferences(
+  references: ReadonlyArray<AiReference>,
+  shown: (reference: string) => string
+) {
   const split = referenceSplitter(references);
   const visit = (node: MarkdownNode) => {
     // Inside a link the model wrote, the text is already a link.
@@ -52,7 +57,9 @@ function withReferences(references: ReadonlyArray<AiReference>) {
               type: "link",
               url: part.url,
               title: part.title,
-              children: [text(part.text)],
+              // The model names a Merge Request the way GitLab does; the
+              // screen shows it by its Repository's Title.
+              children: [text(shown(part.text))],
               data: { hProperties: { dataReference: "" } },
             },
           ];
@@ -192,9 +199,13 @@ export function AiText({
   references: ReadonlyArray<AiReference>;
   className?: string;
 }) {
+  const shown = useShownReference();
   const plugins = useMemo(
-    (): Options["remarkPlugins"] => [remarkGfm, withReferences(references)],
-    [references]
+    (): Options["remarkPlugins"] => [
+      remarkGfm,
+      withReferences(references, shown),
+    ],
+    [references, shown]
   );
   return (
     <div

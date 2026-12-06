@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PartyPopperIcon, SettingsIcon } from "lucide-react";
 
@@ -23,6 +23,8 @@ import {
   useAttention,
 } from "@/hooks/api/use-dashboards";
 import { useProjects } from "@/hooks/api/use-projects";
+import { useRepositoryLookup } from "@/hooks/api/use-repositories";
+import { useFilters } from "@/hooks/use-table";
 import { BriefingBar } from "@/components/ai/briefing-bar";
 import {
   AttentionLane,
@@ -30,8 +32,13 @@ import {
 } from "@/components/attention/attention-lane";
 import { toRows } from "@/components/attention/attention-rows";
 import { PRIORITIES } from "@/components/attention/kind-meta";
+import {
+  FilterResults,
+  TableFiltration,
+} from "@/components/dashboard/table-filters";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { repositoryFacets } from "@/components/repositories/repository-filters";
 
 type Tab = "all" | "personal" | "team" | "dismissed";
 
@@ -86,9 +93,19 @@ function AttentionPage() {
   const projectNames = [
     ...new Set((view?.items ?? []).map((item) => item.projectName)),
   ].filter((name) => name !== null);
-  const items = (view?.items ?? []).filter(
-    (item) => project === ALL_PROJECTS || item.projectName === project
+  const inProject = useMemo(
+    () =>
+      (view?.items ?? []).filter(
+        (item) => project === ALL_PROJECTS || item.projectName === project
+      ),
+    [view?.items, project]
   );
+  const lookup = useRepositoryLookup();
+  const facets = useMemo(
+    () => repositoryFacets<AttentionItem>(lookup, (item) => item.repositoryId),
+    [lookup]
+  );
+  const { filtered: items, ...filters } = useFilters(inProject, facets, lookup);
   const rowsOf = (wanted: Tab) => toRows(items.filter(inTab(wanted)));
   const rows = rowsOf(tab);
   // The Project is named on a row only when the list spans several.
@@ -150,19 +167,29 @@ function AttentionPage() {
             ))}
           </TabsList>
         </Tabs>
-        {projectNames.length > 1 ? (
-          <SelectInput
-            size="sm"
-            aria-label="Show one Project"
-            value={project}
-            onValueChange={setProject}
-            options={[
-              { value: ALL_PROJECTS, label: "All Projects" },
-              ...projectNames.map((name) => ({ value: name, label: name })),
-            ]}
-          />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {projectNames.length > 1 ? (
+            <SelectInput
+              size="sm"
+              aria-label="Show one Project"
+              value={project}
+              onValueChange={setProject}
+              options={[
+                { value: ALL_PROJECTS, label: "All Projects" },
+                ...projectNames.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+          ) : null}
+          <TableFiltration filters={filters} size="sm" />
+        </div>
       </div>
+
+      <FilterResults
+        filters={filters}
+        shown={items.length}
+        total={inProject.length}
+        noun="items"
+      />
 
       {attention.isPending ? (
         <Skeleton className="h-64 w-full" />

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { idSchema, timestampSchema } from "./common";
 import { issueDirectorySchema, statusCategorySchema } from "./issues";
+import { excludedRepositorySchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 export const releaseSchema = z.object({
@@ -18,7 +19,10 @@ export type Release = z.infer<typeof releaseSchema>;
 
 export const repositoryReleasesSchema = z.object({
   repositoryId: idSchema,
+  /** Its Title, or GitLab's name when the lead gave it none. */
   name: z.string(),
+  /** Whether `name` is a Title the lead gave. */
+  titled: z.boolean().default(false),
   gitlabPath: z.string(),
   /** Branch of the production Environment. Null when none is marked. */
   productionBranch: z.string().nullable(),
@@ -60,6 +64,8 @@ export const releasesViewSchema = z.object({
       versions: z.array(jiraVersionSchema),
     })
   ),
+  /** Repositories the lead Excluded from Releases. */
+  excluded: z.array(excludedRepositorySchema),
   issues: issueDirectorySchema,
   freshness: z.array(freshnessSchema),
 });
@@ -103,6 +109,8 @@ export const timelineEventSchema = z.object({
   /** What else is worth a few words: a board, a number of commits. */
   note: z.string().nullable(),
   projectName: z.string().nullable(),
+  /** The Repository it happened in, when it happened in one. */
+  repositoryId: idSchema.nullable(),
   url: z.string().nullable(),
   /** A due date that has passed with the work not done. */
   overdue: z.boolean(),

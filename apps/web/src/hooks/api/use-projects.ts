@@ -14,12 +14,13 @@ import type {
   Repository,
   RepositoryFlowInput,
   RepositoryInput,
-  RepositoryUpdate,
+  RepositoryUpdateInput,
   Team,
   TeamInput,
 } from "@teamwise/contracts";
 
 import { apiClient } from "@/lib/api/client";
+import { DASHBOARDS_KEY } from "@/hooks/api/use-dashboards";
 
 const projectsKey = ["projects"] as const;
 const projectKey = (id: string) => ["projects", id] as const;
@@ -117,10 +118,19 @@ export function useAddRepository(projectId: string) {
   });
 }
 
+/**
+ * Saves a Repository's Edit form. Its Title, Categories and exclusions show
+ * on every screen, so those are read again too.
+ */
 export function useUpdateRepository(repositoryId: string) {
-  const invalidate = useInvalidateProjects();
+  const queryClient = useQueryClient();
+  const invalidateProjects = useInvalidateProjects();
+  const invalidate = () => {
+    invalidateProjects();
+    void queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
+  };
   return useMutation({
-    mutationFn: async (input: RepositoryUpdate) =>
+    mutationFn: async (input: RepositoryUpdateInput) =>
       (
         await apiClient.patch<Repository>(
           `/repositories/${repositoryId}`,

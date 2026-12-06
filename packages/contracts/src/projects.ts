@@ -65,6 +65,93 @@ export const jiraSourceInputSchema = z
 export type JiraSourceInput = z.input<typeof jiraSourceInputSchema>;
 export type JiraSourceData = z.output<typeof jiraSourceInputSchema>;
 
+// ── What a Repository can be Excluded from ───────────────────────────────────
+
+/**
+ * The things teamwise reads for a Repository, each of which the lead can
+ * take it out of. One per screen; what a screen feeds (attention, the
+ * timeline, AI notes) goes with it.
+ */
+export const EXCLUSIONS = [
+  {
+    key: "mergeRequests",
+    label: "Merge Requests",
+    hint: "Its Merge Requests, and with them its Deployments and Merge downs on the timeline.",
+  },
+  {
+    key: "environments",
+    label: "Environments",
+    hint: "The pipelines on its Environment branches and its Gaps.",
+  },
+  {
+    key: "releases",
+    label: "Releases",
+    hint: "Its tags and what sits unreleased on its production branch.",
+  },
+  {
+    key: "tests",
+    label: "Unit tests",
+    hint: "Its test report and coverage. The trend kept so far stays.",
+  },
+  {
+    key: "vulnerabilities",
+    label: "Vulnerabilities",
+    hint: "What GitLab's dependency scanning found in it.",
+  },
+  {
+    key: "insights",
+    label: "Insights",
+    hint: "The clone behind Technical debt and Knowledge. Its Areas and the states of its Findings stay.",
+  },
+] as const;
+
+export const exclusionSchema = z.enum(
+  EXCLUSIONS.map(({ key }) => key) as [
+    (typeof EXCLUSIONS)[number]["key"],
+    ...(typeof EXCLUSIONS)[number]["key"][],
+  ]
+);
+export type Exclusion = z.infer<typeof exclusionSchema>;
+
+/** A set of exclusions as sent: each once, in the order of `EXCLUSIONS`. */
+const exclusionsInput = z
+  .array(exclusionSchema)
+  .max(EXCLUSIONS.length)
+  .transform((chosen) =>
+    EXCLUSIONS.map(({ key }) => key).filter((key) => chosen.includes(key))
+  );
+
+// ── Categories ──────────────────────────────────────────────────────────────
+
+/** A sort of Repository the lead tells apart, such as Frontend or Backend. */
+export const categorySchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  /** What a Repository given this Category starts Excluded from. */
+  startsWithout: z.array(exclusionSchema),
+});
+export type Category = z.infer<typeof categorySchema>;
+
+export const categoryInputSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(40),
+  startsWithout: exclusionsInput.default([]),
+});
+export type CategoryInput = z.input<typeof categoryInputSchema>;
+export type CategoryData = z.output<typeof categoryInputSchema>;
+
+/** Every Category, in the order the lead wants them listed. */
+export const categoryOrderSchema = z.object({
+  categoryIds: z.array(idSchema).max(200),
+});
+export type CategoryOrder = z.infer<typeof categoryOrderSchema>;
+
+/** What giving a Category's starting exclusions to its Repositories changed. */
+export const categoryAppliedSchema = z.object({
+  /** How many Repositories were Excluded from something more. */
+  changed: z.number().int(),
+});
+export type CategoryApplied = z.infer<typeof categoryAppliedSchema>;
+
 // ── Repositories, Environments, Deployment Paths ─────────────────────────────
 
 const branchName = z
@@ -96,17 +183,30 @@ export const repositorySchema = z.object({
   /** Full GitLab path, e.g. "atlas/backend". */
   gitlabPath: z.string(),
   gitlabProjectId: z.number().int().nullable(),
+  /** GitLab's own name for it, read again at every check. */
   name: z.string(),
+  /** The lead's own name for it. Null: it goes by GitLab's. */
+  title: z.string().nullable(),
   webUrl: z.string().nullable(),
   defaultBranch: z.string().nullable(),
   /** Branch whose pipelines carry the coverage figure. */
   coverageBranch: z.string(),
+  /** Its Categories, in the order of the lead's list. */
+  categoryIds: z.array(idSchema),
+  /** What teamwise does not read for it. */
+  excluded: z.array(exclusionSchema),
   /** When GitLab last confirmed this repository exists. Null: never. */
   verifiedAt: timestampSchema.nullable(),
   environments: z.array(environmentSchema),
   deploymentPaths: z.array(deploymentPathSchema),
 });
 export type Repository = z.infer<typeof repositorySchema>;
+
+/** What a Repository is called on a screen: its Title, else GitLab's name. */
+export const repositoryNameOf = (repository: {
+  title: string | null;
+  name: string;
+}) => repository.title ?? repository.name;
 
 export const repositoryInputSchema = z.object({
   gitlabPath: z
@@ -126,10 +226,57 @@ export const repositoryInputSchema = z.object({
 export type RepositoryInput = z.input<typeof repositoryInputSchema>;
 export type RepositoryData = z.output<typeof repositoryInputSchema>;
 
+/** Everything the lead says of a Repository in its Edit form, saved whole. */
 export const repositoryUpdateSchema = z.object({
+  /** Empty: back to GitLab's name. */
+  title: optionalText(80),
+  categoryIds: z.array(idSchema).max(50),
   coverageBranch: branchName,
+  excluded: exclusionsInput,
 });
-export type RepositoryUpdate = z.infer<typeof repositoryUpdateSchema>;
+export type RepositoryUpdateInput = z.input<typeof repositoryUpdateSchema>;
+export type RepositoryUpdate = z.output<typeof repositoryUpdateSchema>;
+
+/** Every Repository of one Project, in the order the lead wants them listed. */
+export const repositoryOrderSchema = z.object({
+  repositoryIds: z.array(idSchema).max(500),
+});
+export type RepositoryOrder = z.infer<typeof repositoryOrderSchema>;
+
+/**
+ * Every Repository as the screens name it, with its Categories and what it
+ * is Excluded from, and the lead's list of Categories. Screens lay Category
+ * badges, grouping and filters over their own data with it.
+ */
+export const repositoryDirectorySchema = z.object({
+  /** In the lead's order. */
+  categories: z.array(categorySchema),
+  /** By Project, then in the lead's order. */
+  repositories: z.array(
+    z.object({
+      repositoryId: idSchema,
+      projectId: idSchema,
+      projectName: z.string(),
+      /** Its Title, or GitLab's name when it has none. */
+      name: z.string(),
+      /** Whether `name` is a Title the lead gave. */
+      titled: z.boolean(),
+      gitlabPath: z.string(),
+      categoryIds: z.array(idSchema),
+      excluded: z.array(exclusionSchema),
+    })
+  ),
+});
+export type RepositoryDirectory = z.infer<typeof repositoryDirectorySchema>;
+export type ListedRepository = RepositoryDirectory["repositories"][number];
+
+/** A Repository left off a screen because the lead Excluded it from it. */
+export const excludedRepositorySchema = z.object({
+  repositoryId: idSchema,
+  projectId: idSchema,
+  name: z.string(),
+});
+export type ExcludedRepository = z.infer<typeof excludedRepositorySchema>;
 
 const environmentName = z.string().trim().min(1, "Enter a name").max(60);
 

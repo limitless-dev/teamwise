@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  categoryInputSchema,
   jiraSourceInputSchema,
   repositoryFlowInputSchema,
   repositoryInputSchema,
+  repositoryUpdateSchema,
   STANDARD_FLOW,
 } from "./projects";
 
@@ -142,5 +144,51 @@ describe("repositoryInputSchema", () => {
     expect(
       repositoryInputSchema.safeParse({ gitlabPath: "atlas/ backend" }).success
     ).toBe(false);
+  });
+});
+
+describe("repositoryUpdateSchema", () => {
+  const form = {
+    title: "",
+    categoryIds: [],
+    coverageBranch: "develop",
+    excluded: [],
+  };
+
+  it("takes an emptied Title as no Title, and trims one that is given", () => {
+    expect(repositoryUpdateSchema.parse(form).title).toBeNull();
+    expect(
+      repositoryUpdateSchema.parse({ ...form, title: "  Atlas API " }).title
+    ).toBe("Atlas API");
+  });
+
+  it("keeps what a Repository is Excluded from once each, in teamwise's own order", () => {
+    const parsed = repositoryUpdateSchema.parse({
+      ...form,
+      excluded: ["vulnerabilities", "tests", "vulnerabilities"],
+    });
+
+    expect(parsed.excluded).toEqual(["tests", "vulnerabilities"]);
+  });
+
+  it("rejects something a Repository cannot be Excluded from", () => {
+    const result = repositoryUpdateSchema.safeParse({
+      ...form,
+      excluded: ["sprints"],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("categoryInputSchema", () => {
+  it("needs a name, and starts a Category with nothing Excluded", () => {
+    expect(categoryInputSchema.parse({ name: " Frontend " })).toEqual({
+      name: "Frontend",
+      startsWithout: [],
+    });
+    expect(messages(categoryInputSchema.safeParse({ name: "  " }))).toEqual([
+      "name: Enter a name",
+    ]);
   });
 });

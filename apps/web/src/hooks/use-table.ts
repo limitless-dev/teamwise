@@ -97,10 +97,15 @@ const valuesOf = <Row>(facet: Facet<Row>, row: Row): Array<string> => {
  *
  * A chosen option that no row has any more (a refresh, another tab) is not
  * in effect, and comes back into effect if such a row returns.
+ *
+ * The facets of a table do not change, so they are read once per set of
+ * rows. Facets that read something beside the row (a Repository's
+ * Categories) name it as `beside`, and are read again when it changes.
  */
 export function useFilters<Row, Key extends string>(
   rows: Array<Row>,
-  facets: Record<Key, Facet<Row>>
+  facets: Record<Key, Facet<Row>>,
+  beside?: unknown
 ): TableFilters<Key> & { filtered: Array<Row> } {
   const [chosen, setChosen] = useState<Partial<Record<Key, Array<string>>>>({});
 
@@ -174,9 +179,10 @@ export function useFilters<Row, Key extends string>(
         );
       },
     };
-    // The facets are static per table; rows and the choice drive this.
+    // The facets are static per table; rows, what the facets read beside
+    // them, and the choice drive this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, chosen]);
+  }, [rows, chosen, beside]);
 }
 
 /** How many rows a page holds: a number, or every row on one page. */

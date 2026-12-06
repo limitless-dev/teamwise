@@ -16,13 +16,18 @@ import { testsQueryOptions, useTests } from "@/hooks/api/use-dashboards";
 import { ProjectHeading } from "@/components/dashboard/markers";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { RepositoryFilterBar } from "@/components/repositories/repository-filter-bar";
+import { useRepositoryFilters } from "@/components/repositories/repository-filters";
 import { RepositoryTestsCard } from "@/components/tests/repository-tests-card";
 import { TestsSummary } from "@/components/tests/tests-summary";
 
 function TestsPage() {
   const tests = useTests();
   const view = tests.data;
-  const projects = view?.projects ?? [];
+  const repositories = useRepositoryFilters(view?.projects);
+  const projects = repositories.narrow(view?.projects ?? []);
   const hasRepositories = projects.some(
     (project) => project.repositories.length > 0
   );
@@ -44,7 +49,8 @@ function TestsPage() {
           <Skeleton className="h-72 w-full" />
           <Skeleton className="h-72 w-full" />
         </div>
-      ) : !view ? null : projects.length === 0 ? (
+      ) : !view ? null : view.projects.length === 0 &&
+        view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -64,7 +70,11 @@ function TestsPage() {
         </Empty>
       ) : (
         <>
-          {hasRepositories ? <TestsSummary view={view} /> : null}
+          {hasRepositories ? (
+            <TestsSummary view={{ ...view, projects }} />
+          ) : null}
+
+          <RepositoryFilterBar repositories={repositories} />
 
           {projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
@@ -81,15 +91,19 @@ function TestsPage() {
                   </Link>
                 </p>
               ) : (
-                project.repositories.map((repository) => (
-                  <RepositoryTestsCard
-                    key={repository.repositoryId}
-                    repository={repository}
-                  />
-                ))
+                <CategoryGroups repositories={project.repositories}>
+                  {(repository) => (
+                    <RepositoryTestsCard
+                      key={repository.repositoryId}
+                      repository={repository}
+                    />
+                  )}
+                </CategoryGroups>
               )}
             </section>
           ))}
+
+          <ExcludedNote excluded={view.excluded} from="unit tests" />
         </>
       )}
     </Page>

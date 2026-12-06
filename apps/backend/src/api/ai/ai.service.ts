@@ -22,6 +22,7 @@ import type {
 
 import { excerpt, mergeRequestReference } from "../../collect/helpers";
 import { JiraLinks } from "../../collect/jira-links";
+import { withPath } from "../../collect/workspace";
 import type { AppConfig } from "../../config/config";
 import { APP_CONFIG } from "../../config/config.module";
 import { RepositoryClones } from "../../integrations/git/repository-clones";
@@ -109,6 +110,16 @@ const SCANNABLE = [
 
 /** RULES, then the layout, then what this particular text is for. */
 const scannable = (task: string) => `${RULES}\n\n${SCANNABLE}\n\n${task}`;
+
+/**
+ * A Repository where a model was always told its GitLab path: the Title, when
+ * the lead gave one, goes in front of it.
+ */
+const byPath = (repository: {
+  name: string;
+  titled: boolean;
+  gitlabPath: string;
+}) => (repository.titled ? withPath(repository) : repository.gitlabPath);
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -581,7 +592,7 @@ export class AiService {
         'Say which of these files to pay down first. The opening sentence says where the debt of this Repository is concentrated. Then one bullet for each file, the one most worth paying down first: its path in bold exactly as given, then why, from its figures and from what its beginning shows. Under each, on an indented "- " line, give one concrete next step for the lead, starting with "Next step:". No headings. Judge the code and its history, never the people who wrote it, and name nobody. List every file given, and no other.'
       ),
       user: [
-        `Repository ${repository.gitlabPath}, branch ${branch ?? "unknown"}. The files, in teamwise's own order:`,
+        `Repository ${byPath(repository)}, branch ${branch ?? "unknown"}. The files, in teamwise's own order:`,
         input,
         "",
         ...excerpts.filter((excerpt) => excerpt !== null),
@@ -628,7 +639,7 @@ export class AiService {
                 ? `only ${area.owner?.name ?? "one person"} would know it`
                 : "others would still know it";
           return [
-            `- AREA ${area.name} in ${repository.name}: ${member.displayName} holds ${percent(own.share)} of what is known of it; without them ${after}. Others who know it: ${others.join(", ") || "nobody"}.`,
+            `- AREA ${area.name} in ${withPath(repository)}: ${member.displayName} holds ${percent(own.share)} of what is known of it; without them ${after}. Others who know it: ${others.join(", ") || "nobody"}.`,
           ];
         })
       )
@@ -688,7 +699,7 @@ export class AiService {
     const subject = `${repositoryId}:${name}`;
     const percent = (share: number) => `${Math.round(share * 100)}%`;
     const facts = [
-      `Area ${name} of ${brief.repository.gitlabPath}: ${brief.area.files} files, ${brief.area.lines} lines.`,
+      `Area ${name} of ${byPath(brief.repository)}: ${brief.area.files} files, ${brief.area.lines} lines.`,
       "Who still here knows it:",
       ...brief.area.holders
         .filter((holder) => holder.standing !== "left")

@@ -2,6 +2,7 @@ import type {
   CheckStatus,
   CheckSystem,
   ConnectionCheckResult,
+  Exclusion,
   IntegrationFailureKind,
   IntegrationMode,
 } from "@teamwise/contracts";
@@ -44,6 +45,8 @@ export type CheckTargets = {
     gitlabProjectId: number | null;
     coverageBranch: string;
     projectName: string;
+    /** What the lead took it out of; its rows for those are left out. */
+    excluded?: Exclusion[];
     environments: Array<{ name: string; branch: string }>;
     deploymentPaths: Array<{
       source: { name: string; branch: string };
@@ -1044,6 +1047,11 @@ export class ConnectionCheckRunner {
       const base = `gitlab.repository.${repository.id}`;
       const PROJECT = `${base}.project`;
       const common = { system: "gitlab" as const, subject };
+      // What the lead Excluded the Repository from is not read, so whether
+      // it could be read is not asked either.
+      const add = (what: Exclusion, check: Check) => {
+        if (!repository.excluded?.includes(what)) checks.push(check);
+      };
 
       checks.push({
         ...common,
@@ -1065,7 +1073,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("insights", {
         ...common,
         id: `${base}.clone`,
         label: `Clone of ${repository.gitlabPath}`,
@@ -1124,7 +1132,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("environments", {
         ...common,
         id: `${base}.environments`,
         label: `${repository.name}: Environment branches`,
@@ -1170,7 +1178,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("environments", {
         ...common,
         id: `${base}.gaps`,
         label: `${repository.name}: compare Deployment Paths`,
@@ -1279,7 +1287,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("tests", {
         ...common,
         id: `${base}.coverage`,
         label: `${repository.name}: pipeline and coverage on ${repository.coverageBranch}`,
@@ -1316,7 +1324,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("tests", {
         ...common,
         id: `${base}.tests`,
         label: `${repository.name}: test report on ${repository.coverageBranch}`,
@@ -1376,7 +1384,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("releases", {
         ...common,
         id: `${base}.releases`,
         label: `${repository.name}: tags`,
@@ -1402,7 +1410,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("vulnerabilities", {
         ...common,
         id: `${base}.vulnerabilities`,
         label: `${repository.name}: vulnerability report`,
@@ -1441,7 +1449,7 @@ export class ConnectionCheckRunner {
         },
       });
 
-      checks.push({
+      add("mergeRequests", {
         ...common,
         id: `${base}.merge-requests`,
         label: `${repository.name}: Merge Requests`,

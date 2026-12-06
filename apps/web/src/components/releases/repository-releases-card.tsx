@@ -16,6 +16,7 @@ import { usePages } from "@/hooks/use-table";
 import { ExternalLink, IssueKeys } from "@/components/dashboard/markers";
 import { TablePager } from "@/components/dashboard/table-pager";
 import { waitedFor } from "@/components/environments/gap-summary";
+import { CategoryBadges } from "@/components/repositories/category-badges";
 
 const LABEL = "text-muted-foreground text-xs font-medium";
 
@@ -47,6 +48,10 @@ export function RepositoryReleasesCard({
           <span className="text-muted-foreground font-mono text-xs">
             {repository.gitlabPath}
           </span>
+          <CategoryBadges
+            repositoryId={repository.repositoryId}
+            className="self-center"
+          />
         </div>
         <span className="text-muted-foreground text-xs">
           {productionBranch ? (

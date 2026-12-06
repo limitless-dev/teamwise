@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { integrationSystemSchema } from "./app-info";
-import { timestampSchema } from "./common";
+import { idSchema, timestampSchema } from "./common";
 import { actionTargetSchema } from "./issues";
 import { freshnessSchema } from "./refresh";
 
@@ -57,6 +57,8 @@ export const attentionItemSchema = z.object({
   reference: z.string().nullable(),
   url: z.string().nullable(),
   projectName: z.string().nullable(),
+  /** The Repository it is about, when it is about one teamwise follows. */
+  repositoryId: idSchema.nullable(),
   /** Who caused it, when there is someone. */
   actor: z.string().nullable(),
   occurredAt: timestampSchema.nullable(),

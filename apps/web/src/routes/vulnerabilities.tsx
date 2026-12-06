@@ -21,6 +21,7 @@ import {
   useVulnerabilities,
   vulnerabilitiesQueryOptions,
 } from "@/hooks/api/use-dashboards";
+import { useRepositoryLookup } from "@/hooks/api/use-repositories";
 import { useFilters, type Facet } from "@/hooks/use-table";
 import { ProjectHeading } from "@/components/dashboard/markers";
 import {
@@ -29,6 +30,9 @@ import {
 } from "@/components/dashboard/table-filters";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { repositoryFacets } from "@/components/repositories/repository-filters";
 import { RepositoryVulnerabilitiesCard } from "@/components/vulnerabilities/repository-vulnerabilities-card";
 import { VulnerabilitiesSummary } from "@/components/vulnerabilities/vulnerabilities-summary";
 import {
@@ -39,7 +43,7 @@ import {
 } from "@/components/vulnerabilities/vulnerability-helpers";
 
 /** One vulnerability with where it was found, for the screen's filters. */
-type Listed = { vulnerability: Vulnerability; repository: string };
+type Listed = { vulnerability: Vulnerability; repositoryId: string };
 
 /** What the vulnerabilities of every Repository can be filtered by. */
 const FACETS = {
@@ -53,7 +57,6 @@ const FACETS = {
     of: ({ vulnerability }) => STATE_LABEL[vulnerability.state],
     order: Object.values(STATE_LABEL),
   },
-  repository: { label: "Repository", of: ({ repository }) => repository },
   dependency: {
     label: "Dependency",
     of: ({ vulnerability }) => vulnerability.dependency,
@@ -81,14 +84,30 @@ function VulnerabilitiesPage() {
               )
               .map((vulnerability): Listed => ({
                 vulnerability,
-                repository: repository.name,
+                repositoryId: repository.repositoryId,
               }))
           )
         )
       ),
     [view, filter]
   );
-  const filters = useFilters(listed, FACETS);
+  const lookup = useRepositoryLookup();
+  const facets = useMemo(() => {
+    const { severity, state, dependency } = FACETS;
+    const { repository, category } = repositoryFacets<Listed>(
+      lookup,
+      (found) => found.repositoryId
+    );
+    return { severity, state, repository, category, dependency };
+  }, [lookup]);
+  const filters = useFilters(listed, facets, lookup);
+  // A Repository the Repository and Category filters leave out is not drawn
+  // at all, rather than drawn with nothing in it.
+  const repositoryIds =
+    filters.group("repository")?.selected.length ||
+    filters.group("category")?.selected.length
+      ? new Set(filters.filtered.map((found) => found.repositoryId))
+      : null;
   const shown = useMemo(
     () => new Set(filters.filtered.map(({ vulnerability }) => vulnerability)),
     [filters.filtered]
@@ -117,7 +136,7 @@ function VulnerabilitiesPage() {
           <Skeleton className="h-56 w-full" />
           <Skeleton className="h-56 w-full" />
         </div>
-      ) : !view ? null : projects.length === 0 ? (
+      ) : !view ? null : projects.length === 0 && view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -188,16 +207,25 @@ function VulnerabilitiesPage() {
                   </Link>
                 </p>
               ) : (
-                project.repositories.map((repository) => (
-                  <RepositoryVulnerabilitiesCard
-                    key={repository.repositoryId}
-                    repository={repository}
-                    shown={shown}
-                  />
-                ))
+                <CategoryGroups
+                  repositories={project.repositories.filter(
+                    (repository) =>
+                      repositoryIds?.has(repository.repositoryId) ?? true
+                  )}
+                >
+                  {(repository) => (
+                    <RepositoryVulnerabilitiesCard
+                      key={repository.repositoryId}
+                      repository={repository}
+                      shown={shown}
+                    />
+                  )}
+                </CategoryGroups>
               )}
             </section>
           ))}
+
+          <ExcludedNote excluded={view.excluded} from="vulnerabilities" />
         </>
       )}
     </Page>

@@ -3,26 +3,41 @@ import {
   ArrowRightIcon,
   ExternalLinkIcon,
   GitBranchIcon,
+  GripVerticalIcon,
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
 
-import type { Repository } from "@teamwise/contracts";
+import {
+  EXCLUSIONS,
+  repositoryNameOf,
+  type Repository,
+} from "@teamwise/contracts";
 import { Badge, Button } from "@teamwise/ui";
 
-import { CoverageBranchDialog } from "./coverage-branch-dialog";
+import type { DragOrder } from "@/hooks/use-drag-order";
+import { CategoryBadges } from "@/components/repositories/category-badges";
+
 import { FlowEditorDialog } from "./flow-editor-dialog";
+import { RepositoryEditDialog } from "./repository-edit-dialog";
 import { UnverifiedBadge } from "./unverified-badge";
 
 export function RepositoryCard({
   repository,
+  order,
   onRemove,
 }: {
   repository: Repository;
+  /** The order of the Project's Repositories, which this card is dragged in. */
+  order: DragOrder;
   onRemove: () => void;
 }) {
   const [editingFlow, setEditingFlow] = useState(false);
-  const [editingCoverage, setEditingCoverage] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const name = repositoryNameOf(repository);
+  const excluded = EXCLUSIONS.filter(({ key }) =>
+    repository.excluded.includes(key)
+  );
   const nameById = new Map(
     repository.environments.map((environment) => [
       environment.id,
@@ -31,16 +46,30 @@ export function RepositoryCard({
   );
 
   return (
-    <li className="flex flex-col gap-3 rounded-md border p-4">
+    <li
+      {...order.row(repository.id)}
+      className="bg-card data-drop-target:border-primary flex flex-col gap-3 rounded-md border p-4 data-dragging:opacity-50"
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{repository.name}</span>
+            {order.enabled ? (
+              <Button
+                {...order.handle(repository.id, name)}
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground -ms-1.5 cursor-grab active:cursor-grabbing"
+              >
+                <GripVerticalIcon />
+              </Button>
+            ) : null}
+            <span className="font-medium">{name}</span>
+            <CategoryBadges repositoryId={repository.id} />
             {repository.verifiedAt ? null : (
               <UnverifiedBadge
                 kind="repositories"
                 id={repository.id}
-                name={repository.name}
+                name={name}
               />
             )}
           </div>
@@ -71,20 +100,29 @@ export function RepositoryCard({
               <code className="text-foreground font-mono text-xs">
                 {repository.coverageBranch}
               </code>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Change the coverage branch of ${repository.name}`}
-                onClick={() => {
-                  setEditingCoverage(true);
-                }}
-              >
-                <PencilIcon />
-              </Button>
             </span>
           </div>
+          {excluded.length > 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Excluded from{" "}
+              <span className="text-foreground">
+                {excluded.map(({ label }) => label).join(", ")}
+              </span>
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Edit ${name}`}
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            <PencilIcon data-icon="inline-start" />
+            Edit
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -100,7 +138,7 @@ export function RepositoryCard({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Remove ${repository.name}`}
+            aria-label={`Remove ${name}`}
             onClick={onRemove}
           >
             <Trash2Icon />
@@ -163,9 +201,9 @@ export function RepositoryCard({
         onOpenChange={setEditingFlow}
         repository={repository}
       />
-      <CoverageBranchDialog
-        open={editingCoverage}
-        onOpenChange={setEditingCoverage}
+      <RepositoryEditDialog
+        open={editing}
+        onOpenChange={setEditing}
         repository={repository}
       />
     </li>

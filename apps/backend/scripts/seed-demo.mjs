@@ -84,9 +84,24 @@ const DEMO = {
       description: "The Atlas platform: one backend and two web apps.",
       jiraSources: [{ kind: "PROJECT", externalId: "ATLAS" }],
       repositories: [
-        { gitlabPath: "atlas/backend", flow: FULL_FLOW },
-        { gitlabPath: "atlas/web-portal", flow: FULL_FLOW },
-        { gitlabPath: "atlas/web-admin", flow: FULL_FLOW },
+        {
+          gitlabPath: "atlas/backend",
+          flow: FULL_FLOW,
+          title: "Atlas API",
+          categories: ["Backend"],
+        },
+        {
+          gitlabPath: "atlas/web-portal",
+          flow: FULL_FLOW,
+          title: "Customer portal",
+          categories: ["Frontend"],
+        },
+        // Left with GitLab's own name, as a Repository nobody titled reads.
+        {
+          gitlabPath: "atlas/web-admin",
+          flow: FULL_FLOW,
+          categories: ["Frontend"],
+        },
       ],
       teams: [
         { name: "Backend", members: ["Nora Haddad", "Omar Rahman"] },
@@ -97,7 +112,14 @@ const DEMO = {
       name: "Nova",
       description: "The Nova mobile app's API.",
       jiraSources: [{ kind: "BOARD", externalId: "15" }],
-      repositories: [{ gitlabPath: "nova/mobile-api", flow: SHORT_FLOW }],
+      repositories: [
+        {
+          gitlabPath: "nova/mobile-api",
+          flow: SHORT_FLOW,
+          title: "Nova API",
+          categories: ["Backend", "Mobile"],
+        },
+      ],
       teams: [{ name: "Mobile", members: ["Omar Rahman"] }],
     },
   ],
@@ -135,6 +157,13 @@ for (const member of DEMO.members) {
   }
 }
 
+const categoryIds = new Map(
+  ok(await call("GET", "/categories"), "Listing Categories").map((category) => [
+    category.name,
+    category.id,
+  ])
+);
+
 const existingProjects = ok(await call("GET", "/projects"), "Listing Projects");
 for (const project of DEMO.projects) {
   if (existingProjects.some((p) => p.name === project.name)) {
@@ -164,6 +193,18 @@ for (const project of DEMO.projects) {
     ok(
       await call("PUT", `/repositories/${added.id}/flow`, repository.flow),
       `Setting up ${repository.gitlabPath}`
+    );
+    ok(
+      await call("PATCH", `/repositories/${added.id}`, {
+        title: repository.title ?? "",
+        // A Category the lead removed since is simply not put on.
+        categoryIds: (repository.categories ?? []).flatMap(
+          (name) => categoryIds.get(name) ?? []
+        ),
+        coverageBranch: added.coverageBranch,
+        excluded: [],
+      }),
+      `Naming ${repository.gitlabPath}`
     );
   }
   for (const team of project.teams) {

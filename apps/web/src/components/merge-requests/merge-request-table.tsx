@@ -36,6 +36,7 @@ import {
 import { formatAge, formatDateTime, plural, timeAgo } from "@/lib/format";
 import { useAiStatus, useMergeRequestSummaries } from "@/hooks/api/use-ai";
 import { useNaming } from "@/hooks/use-naming";
+import { useShownReference } from "@/hooks/use-shown-reference";
 import {
   byMaybe,
   byText,
@@ -158,10 +159,14 @@ function Facts({
   const between = mergeRequest.environmentMerge
     ? ENVIRONMENT_MERGE[mergeRequest.environmentMerge]
     : null;
+  const shown = useShownReference();
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-      <span className="wrap-anywhere tabular-nums">
-        {mergeRequest.reference}
+      <span
+        className="wrap-anywhere tabular-nums"
+        title={mergeRequest.reference}
+      >
+        {shown(mergeRequest.reference)}
       </span>
       {/* An ordinary branch is named for its issue, which the title and the
           chip already give; the tooltip keeps it within reach. */}
@@ -264,6 +269,7 @@ function SummaryButton({
   onOpen: () => void;
 }) {
   const naming = useNaming();
+  const reference = useShownReference()(mergeRequest.reference);
   const behind = state?.latest.outdated === true;
   const said = !state
     ? "Summarise with AI"
@@ -304,8 +310,8 @@ function SummaryButton({
         ) : null}
         <span className="sr-only">
           {state
-            ? `${plural(state.runs, "AI summary", "AI summaries")} of ${mergeRequest.reference}. ${said}`
-            : `${said}: ${mergeRequest.reference}`}
+            ? `${plural(state.runs, "AI summary", "AI summaries")} of ${reference}. ${said}`
+            : `${said}: ${reference}`}
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-xs">{said}</TooltipContent>

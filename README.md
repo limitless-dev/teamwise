@@ -20,6 +20,8 @@ A personal dashboard for a team lead: the Projects you lead, their Teams, Jira s
 
 From an issue or Merge Request row you can comment, change status, reassign or approve. Each shows exactly what will be sent before you confirm, and each is recorded under Activity. On the Sprints screen the same goes for several issues at once: tick them, then assign them or their Sub-tasks, set their QA, change their status, move them to another sprint or the Backlog, or comment. The preview lists every issue and what will happen to it, and one that Jira refuses does not stop the others. A Merge Request row also opens its comments and its AI summaries beside the list: every summary is kept with who asked for it, and the row shows when the latest one was written before new commits. AI writes briefings, summaries, risk notes and comment drafts; it never sends anything.
 
+Each Repository can be given a Title of your own, which every screen then calls it by, and any number of Categories (Frontend, Backend, your own), which show as badges, group the Repository cards and filter every screen. A Repository can be Excluded from Merge Requests, Environments, Releases, unit tests, vulnerabilities or the Insights: teamwise then reads nothing of that for it and each screen says what it leaves out. All of it is under Settings > Projects, on the Repository's Edit button; the list of Categories is under Settings > Categories.
+
 Data is collected in the background on intervals you set (Settings > Refresh and thresholds) and every screen says how old its data is.
 
 ## What you need

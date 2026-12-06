@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { idSchema, timestampSchema } from "./common";
 import { issueDirectorySchema } from "./issues";
+import { excludedRepositorySchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 export const commitRefSchema = z.object({
@@ -75,7 +76,10 @@ export type Gap = z.infer<typeof gapSchema>;
 
 export const repositoryEnvironmentsSchema = z.object({
   repositoryId: idSchema,
+  /** Its Title, or GitLab's name when the lead gave it none. */
   name: z.string(),
+  /** Whether `name` is a Title the lead gave. */
+  titled: z.boolean(),
   gitlabPath: z.string(),
   webUrl: z.string().nullable(),
   environments: z.array(environmentStateSchema),
@@ -93,6 +97,8 @@ export const environmentsViewSchema = z.object({
       repositories: z.array(repositoryEnvironmentsSchema),
     })
   ),
+  /** Repositories the lead Excluded from Environments. */
+  excluded: z.array(excludedRepositorySchema),
   issues: issueDirectorySchema,
   freshness: z.array(freshnessSchema),
 });

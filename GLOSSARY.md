@@ -28,6 +28,18 @@ _Avoid_: Jira ID, Jira project
 A GitLab codebase attached to a **Project**. GitLab itself calls this a "project".
 _Avoid_: GitLab project, repo project
 
+**Title**:
+The team lead's own name for a **Repository**, shown in place of GitLab's wherever teamwise names it on a screen. No two **Repositories** share one. A **Repository** without a **Title** goes by GitLab's name, and text that leaves teamwise gives GitLab's name beside the **Title**.
+_Avoid_: Display name, alias, label, nickname
+
+**Category**:
+A sort of **Repository** the lead tells apart, such as Frontend or Backend, from a list the lead keeps in an order of their own. A **Repository** may carry several, or none; where **Repositories** are laid out by **Category**, it stands under the first it carries. A **Category** may say what a **Repository** given it starts **Excluded** from; after that the **Repository**'s exclusions are its own.
+_Avoid_: Kind, type, tier, tag
+
+**Excluded** (of a **Repository**):
+Said of a **Repository** the lead has taken out of one of the things teamwise reads for it: Merge Requests, Environments, Releases, unit tests, vulnerabilities, or the code behind the **Findings**. Teamwise reads nothing of that for it and shows it nowhere that is shown; what the lead set up by hand for it is kept.
+_Avoid_: Hidden, disabled, muted, paused
+
 **Merge Request**:
 A proposed change to a **Repository** awaiting review and merge.
 _Avoid_: PR, pull request
@@ -111,6 +123,14 @@ _Avoid_: Icebox, unplanned, open issues
 **Sub-task**:
 An issue that belongs to one parent issue, usually a story, and carries one person's part of it. It is wherever its parent is: in the same sprint, or the **Backlog**. A sprint's progress counts parents; a **Member**'s workload counts the **Sub-tasks** they hold.
 _Avoid_: Task (a Jira issue type of its own), child issue
+
+**Workload**:
+What a person is carrying now, across every **Project**: the issues assigned to them in the active sprints and open on boards without sprints, **Sub-tasks** included. It is counted in issues, with story points said beside them where issues carry any. It says what a person holds, never what they finished or how fast: that is said only of a **Team** or a **Project**. A person's **Workload** is set beside their own past, not beside another person's.
+_Avoid_: Capacity, utilisation, allocation, performance
+
+**Usual** (of a person's **Workload**):
+How many issues a person has held in a sprint, finished ones included, averaged over the last closed sprints. What they hold in the active sprint is set beside it and marked when it is well above. It is the person's own past: nobody's **Usual** is set beside another's, and one sprint above it is not a **Strain signal**.
+_Avoid_: Capacity, baseline, norm, average load
 
 **Part**:
 The share of a story a **Sub-task** says it is, read from how its summary opens: the team writes "frontend - <story>" and "backend - <story>". A **Part** may be a **Discipline** or anything else the team writes there, and a **Sub-task** whose summary opens with none has none.

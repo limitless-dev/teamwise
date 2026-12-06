@@ -22,11 +22,16 @@ import { DebtSummary } from "@/components/insights/debt-summary";
 import { RepositoryDebtCard } from "@/components/insights/repository-debt-card";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { RepositoryFilterBar } from "@/components/repositories/repository-filter-bar";
+import { useRepositoryFilters } from "@/components/repositories/repository-filters";
 
 function DebtPage() {
   const debt = useDebt();
   const view = debt.data;
-  const projects = view?.projects ?? [];
+  const repositories = useRepositoryFilters(view?.projects);
+  const projects = repositories.narrow(view?.projects ?? []);
 
   return (
     <Page
@@ -48,7 +53,8 @@ function DebtPage() {
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-96 w-full" />
         </div>
-      ) : !view ? null : projects.length === 0 ? (
+      ) : !view ? null : view.projects.length === 0 &&
+        view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -68,7 +74,7 @@ function DebtPage() {
         </Empty>
       ) : (
         <>
-          <DebtSummary view={view} />
+          <DebtSummary view={{ ...view, projects }} />
 
           {view.unsortedAuthors > 0 ? (
             <Alert variant="info">
@@ -93,19 +99,25 @@ function DebtPage() {
             </Alert>
           ) : null}
 
+          <RepositoryFilterBar repositories={repositories} />
+
           {projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
               <ProjectHeading name={project.projectName} />
-              {project.repositories.map((repository) => (
-                <RepositoryDebtCard
-                  key={repository.repositoryId}
-                  repository={repository}
-                  issues={view.issues}
-                  windowDays={view.windowDays}
-                />
-              ))}
+              <CategoryGroups repositories={project.repositories}>
+                {(repository) => (
+                  <RepositoryDebtCard
+                    key={repository.repositoryId}
+                    repository={repository}
+                    issues={view.issues}
+                    windowDays={view.windowDays}
+                  />
+                )}
+              </CategoryGroups>
             </section>
           ))}
+
+          <ExcludedNote excluded={view.excluded} from="Insights" />
         </>
       )}
     </Page>

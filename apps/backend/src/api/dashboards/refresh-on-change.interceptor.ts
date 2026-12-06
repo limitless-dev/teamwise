@@ -10,9 +10,12 @@ import { tap } from "rxjs";
 import { RefreshService } from "../../collect/refresh.service";
 import { API_PREFIX } from "../../common/api";
 
-/** Changes under these paths alter what there is to collect, or how often. */
+/**
+ * Changes under these paths alter what there is to collect, or how often.
+ * A Category does so only when it is applied to its Repositories.
+ */
 const SETUP = new RegExp(
-  `^/${API_PREFIX}/(projects|repositories|jira-sources|teams|members|settings)\\b`
+  `^/${API_PREFIX}/(projects|repositories|jira-sources|teams|members|settings|categories/[^/]+/apply)\\b`
 );
 
 /**

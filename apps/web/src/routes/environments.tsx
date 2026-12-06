@@ -25,6 +25,10 @@ import {
 import { RepositoryEnvironmentsCard } from "@/components/environments/repository-environments-card";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { RepositoryFilterBar } from "@/components/repositories/repository-filter-bar";
+import { useRepositoryFilters } from "@/components/repositories/repository-filters";
 
 const TONE: Record<SummaryTone, string> = {
   plain: "",
@@ -36,6 +40,8 @@ const TONE: Record<SummaryTone, string> = {
 function EnvironmentsPage() {
   const environments = useEnvironments();
   const view = environments.data;
+  const repositories = useRepositoryFilters(view?.projects);
+  const projects = repositories.narrow(view?.projects ?? []);
 
   return (
     <Page
@@ -57,7 +63,8 @@ function EnvironmentsPage() {
           <Skeleton className="h-72 w-full" />
           <Skeleton className="h-72 w-full" />
         </div>
-      ) : !view ? null : view.projects.length === 0 ? (
+      ) : !view ? null : view.projects.length === 0 &&
+        view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -78,25 +85,29 @@ function EnvironmentsPage() {
       ) : (
         <>
           <p className="text-muted-foreground text-sm text-pretty tabular-nums">
-            {summarise(view).map((part, index) => (
+            {summarise({ ...view, projects }).map((part, index) => (
               <span key={index} className={cn(TONE[part.tone])}>
                 {part.text}
               </span>
             ))}
           </p>
-          {view.projects.map((project) => (
+          <RepositoryFilterBar repositories={repositories} />
+          {projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
               <ProjectHeading name={project.projectName} />
-              {project.repositories.map((repository) => (
-                <RepositoryEnvironmentsCard
-                  key={repository.repositoryId}
-                  projectId={project.projectId}
-                  repository={repository}
-                  issues={view.issues}
-                />
-              ))}
+              <CategoryGroups repositories={project.repositories}>
+                {(repository) => (
+                  <RepositoryEnvironmentsCard
+                    key={repository.repositoryId}
+                    projectId={project.projectId}
+                    repository={repository}
+                    issues={view.issues}
+                  />
+                )}
+              </CategoryGroups>
             </section>
           ))}
+          <ExcludedNote excluded={view.excluded} from="Environments" />
         </>
       )}
     </Page>

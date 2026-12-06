@@ -14,6 +14,7 @@ import {
 
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { useDismissal } from "@/hooks/api/use-dashboards";
+import { useShownReference } from "@/hooks/use-shown-reference";
 import { IssueActionsMenu } from "@/components/actions/issue-actions";
 import { MergeRequestActionsMenu } from "@/components/actions/merge-request-actions";
 import { ExternalLink } from "@/components/dashboard/markers";
@@ -60,6 +61,7 @@ export function AttentionRow({
   showProject: boolean;
 }) {
   const dismissal = useDismissal();
+  const shown = useShownReference();
   const layout = showProject ? "withProject" : "plain";
   const dismissed = row.reasons.every((reason) => reason.dismissed);
 
@@ -95,7 +97,7 @@ export function AttentionRow({
                   <p className="text-muted-foreground text-sm text-pretty">
                     {row.reference ? (
                       <span className="text-foreground/80 me-2 font-mono text-xs">
-                        {row.reference}
+                        {shown(row.reference)}
                       </span>
                     ) : null}
                     {text}

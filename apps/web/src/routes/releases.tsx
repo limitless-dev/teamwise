@@ -19,11 +19,17 @@ import { QueryError } from "@/components/layout/query-error";
 import { JiraVersionsCard } from "@/components/releases/jira-versions-card";
 import { ReleaseStatistics } from "@/components/releases/release-statistics";
 import { RepositoryReleasesCard } from "@/components/releases/repository-releases-card";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { RepositoryFilterBar } from "@/components/repositories/repository-filter-bar";
+import { useRepositoryFilters } from "@/components/repositories/repository-filters";
 
 function ReleasesPage() {
   const releases = useReleases();
   const view = releases.data;
-  const someUncounted = (view?.projects ?? []).some((project) =>
+  const repositories = useRepositoryFilters(view?.projects);
+  const projects = repositories.narrow(view?.projects ?? []);
+  const someUncounted = projects.some((project) =>
     project.repositories.some((repository) =>
       repository.releases.some((release) => release.commitCount === null)
     )
@@ -53,7 +59,8 @@ function ReleasesPage() {
           </div>
           <Skeleton className="h-72 w-full" />
         </div>
-      ) : !view ? null : view.projects.length === 0 ? (
+      ) : !view ? null : view.projects.length === 0 &&
+        view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -73,8 +80,9 @@ function ReleasesPage() {
         </Empty>
       ) : (
         <>
-          <ReleaseStatistics projects={view.projects} />
-          {view.projects.map((project) => (
+          <ReleaseStatistics projects={projects} />
+          <RepositoryFilterBar repositories={repositories} />
+          {projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
               <ProjectHeading name={project.projectName} />
               {project.repositories.length === 0 ? (
@@ -82,17 +90,20 @@ function ReleasesPage() {
                   This Project has no Repositories, so it has no Releases.
                 </p>
               ) : (
-                project.repositories.map((repository) => (
-                  <RepositoryReleasesCard
-                    key={repository.repositoryId}
-                    repository={repository}
-                    issues={view.issues}
-                  />
-                ))
+                <CategoryGroups repositories={project.repositories}>
+                  {(repository) => (
+                    <RepositoryReleasesCard
+                      key={repository.repositoryId}
+                      repository={repository}
+                      issues={view.issues}
+                    />
+                  )}
+                </CategoryGroups>
               )}
               <JiraVersionsCard versions={project.versions} />
             </section>
           ))}
+          <ExcludedNote excluded={view.excluded} from="Releases" />
           {someUncounted ? (
             <p className="text-muted-foreground text-xs text-pretty">
               A Release listed without a commit count was not measured. Teamwise

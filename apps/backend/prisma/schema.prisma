@@ -101,18 +101,54 @@ model Repository {
   webUrl          String?
   defaultBranch   String?
   coverageBranch  String
+  /// The lead's own name for it. Null: it goes by GitLab's `name`.
+  title           String?
+  /// Where it stands among its Project's Repositories, in the lead's order.
+  position        Int       @default(0)
+  /// What the lead took it out of: "mergeRequests", "environments",
+  /// "releases", "tests", "vulnerabilities", "insights".
+  excluded        String[]  @default([])
   verifiedAt      DateTime? @db.Timestamptz(6)
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
 
-  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project         Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   environments    Environment[]
   deploymentPaths DeploymentPath[]
   pipelineRuns    PipelineRun[]
   areas           Area[]
+  categories      RepositoryCategory[]
 
   @@unique([projectId, gitlabPath])
   @@map("repository")
+}
+
+/// A sort of Repository the lead tells apart, such as Frontend or Backend.
+model Category {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String   @unique
+  /// Where it stands in the lead's list.
+  position      Int
+  /// What a Repository given this Category starts Excluded from.
+  startsWithout String[] @default([])
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  repositories RepositoryCategory[]
+
+  @@map("category")
+}
+
+model RepositoryCategory {
+  repositoryId String   @db.Uuid
+  categoryId   String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  category   Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([repositoryId, categoryId])
+  @@map("repository_category")
 }
 
 /// A stage a Repository is deployed to, identified by one long-lived branch.

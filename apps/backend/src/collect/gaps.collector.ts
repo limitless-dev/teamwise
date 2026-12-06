@@ -22,7 +22,7 @@ import {
   withoutSquashed,
   type SquashedMerge,
 } from "./squashed-merges";
-import { allRepositories, gitlabRef, type Workspace } from "./workspace";
+import { gitlabRef, repositoriesRead, type Workspace } from "./workspace";
 
 /** How many commits of one side of a Gap are kept for display. */
 const KEEP_COMMITS = 40;
@@ -75,7 +75,7 @@ export class GapsCollector implements Collector<GapsSnapshot> {
     const repositories: GapsSnapshot["repositories"] = {};
 
     await mapLimit(
-      allRepositories(workspace).filter(
+      repositoriesRead(workspace, "environments").filter(
         ({ repository }) => repository.environments.length > 0
       ),
       PARALLEL,

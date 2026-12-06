@@ -22,7 +22,7 @@ import { PrismaService } from "../shared/prisma/prisma.service";
 import { PARALLEL, type Collected, type Collector } from "./collector";
 import { mapLimit, ProblemLog, toIso } from "./helpers";
 import type { TestsSnapshot } from "./snapshots";
-import { allRepositories, gitlabRef, type Workspace } from "./workspace";
+import { gitlabRef, repositoriesRead, type Workspace } from "./workspace";
 
 /** How many recent pipelines of the branch are looked at. */
 const RECENT_PIPELINES = 10;
@@ -134,7 +134,7 @@ export class TestsCollector implements Collector<TestsSnapshot> {
     const repositories: TestsSnapshot["repositories"] = {};
 
     await mapLimit(
-      allRepositories(workspace),
+      repositoriesRead(workspace, "tests"),
       PARALLEL,
       async ({ repository }) => {
         const ref = gitlabRef(repository);

@@ -26,6 +26,7 @@ import { Route as InsightsKnowledgeRouteImport } from './routes/insights/knowled
 import { Route as SettingsAiRouteImport } from './routes/settings/ai'
 import { Route as SettingsAreasRouteImport } from './routes/settings/areas'
 import { Route as SettingsAuthorsRouteImport } from './routes/settings/authors'
+import { Route as SettingsCategoriesRouteImport } from './routes/settings/categories'
 import { Route as SettingsMembersRouteImport } from './routes/settings/members'
 import { Route as SettingsRefreshRouteImport } from './routes/settings/refresh'
 import { Route as SettingsProjectsIndexRouteImport } from './routes/settings/projects/index'
@@ -116,6 +117,11 @@ const SettingsAuthorsRoute = SettingsAuthorsRouteImport.update({
   path: '/settings/authors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsCategoriesRoute = SettingsCategoriesRouteImport.update({
+  id: '/settings/categories',
+  path: '/settings/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsMembersRoute = SettingsMembersRouteImport.update({
   id: '/settings/members',
   path: '/settings/members',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/settings/ai': typeof SettingsAiRoute
   '/settings/areas': typeof SettingsAreasRoute
   '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/categories': typeof SettingsCategoriesRoute
   '/settings/members': typeof SettingsMembersRoute
   '/settings/refresh': typeof SettingsRefreshRoute
   '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/settings/ai': typeof SettingsAiRoute
   '/settings/areas': typeof SettingsAreasRoute
   '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/categories': typeof SettingsCategoriesRoute
   '/settings/members': typeof SettingsMembersRoute
   '/settings/refresh': typeof SettingsRefreshRoute
   '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/settings/ai': typeof SettingsAiRoute
   '/settings/areas': typeof SettingsAreasRoute
   '/settings/authors': typeof SettingsAuthorsRoute
+  '/settings/categories': typeof SettingsCategoriesRoute
   '/settings/members': typeof SettingsMembersRoute
   '/settings/refresh': typeof SettingsRefreshRoute
   '/settings/projects/$projectId': typeof SettingsProjectsProjectIdRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/settings/ai'
     | '/settings/areas'
     | '/settings/authors'
+    | '/settings/categories'
     | '/settings/members'
     | '/settings/refresh'
     | '/settings/projects/$projectId'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/settings/ai'
     | '/settings/areas'
     | '/settings/authors'
+    | '/settings/categories'
     | '/settings/members'
     | '/settings/refresh'
     | '/settings/projects/$projectId'
@@ -274,6 +285,7 @@ export interface FileRouteTypes {
     | '/settings/ai'
     | '/settings/areas'
     | '/settings/authors'
+    | '/settings/categories'
     | '/settings/members'
     | '/settings/refresh'
     | '/settings/projects/$projectId'
@@ -298,6 +310,7 @@ export interface RootRouteChildren {
   SettingsAiRoute: typeof SettingsAiRoute
   SettingsAreasRoute: typeof SettingsAreasRoute
   SettingsAuthorsRoute: typeof SettingsAuthorsRoute
+  SettingsCategoriesRoute: typeof SettingsCategoriesRoute
   SettingsMembersRoute: typeof SettingsMembersRoute
   SettingsRefreshRoute: typeof SettingsRefreshRoute
   SettingsProjectsProjectIdRoute: typeof SettingsProjectsProjectIdRoute
@@ -425,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAuthorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/categories': {
+      id: '/settings/categories'
+      path: '/settings/categories'
+      fullPath: '/settings/categories'
+      preLoaderRoute: typeof SettingsCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/members': {
       id: '/settings/members'
       path: '/settings/members'
@@ -474,6 +494,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsAiRoute: SettingsAiRoute,
   SettingsAreasRoute: SettingsAreasRoute,
   SettingsAuthorsRoute: SettingsAuthorsRoute,
+  SettingsCategoriesRoute: SettingsCategoriesRoute,
   SettingsMembersRoute: SettingsMembersRoute,
   SettingsRefreshRoute: SettingsRefreshRoute,
   SettingsProjectsProjectIdRoute: SettingsProjectsProjectIdRoute,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarDaysIcon } from "lucide-react";
 
@@ -17,6 +17,7 @@ import {
 
 import { timelineQueryOptions, useTimeline } from "@/hooks/api/use-dashboards";
 import { useProjects } from "@/hooks/api/use-projects";
+import { useRepositoryLookup } from "@/hooks/api/use-repositories";
 import { useFilters, type Facet } from "@/hooks/use-table";
 import {
   FilterResults,
@@ -24,6 +25,7 @@ import {
 } from "@/components/dashboard/table-filters";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { repositoryFacets } from "@/components/repositories/repository-filters";
 import {
   KIND_META,
   KINDS,
@@ -69,7 +71,16 @@ function TimelinePage() {
 
   const view = timeline.data;
   const events = view?.events ?? NONE;
-  const { filtered: kept, ...filters } = useFilters(events, FACETS);
+  const lookup = useRepositoryLookup();
+  const facets = useMemo(() => {
+    const { repository, category } = repositoryFacets<TimelineEvent>(
+      lookup,
+      (event) => event.repositoryId
+    );
+    const { kind, project, person } = FACETS;
+    return { kind, project, repository, category, person };
+  }, [lookup]);
+  const { filtered: kept, ...filters } = useFilters(events, facets, lookup);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown =
     words.length > 0 ? kept.filter((event) => matches(event, words)) : kept;

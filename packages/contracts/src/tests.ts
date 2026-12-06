@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { idSchema, timestampSchema } from "./common";
+import { excludedRepositorySchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 export const coverageSchema = z.object({
@@ -101,7 +102,10 @@ export const testsViewSchema = z.object({
       repositories: z.array(
         z.object({
           repositoryId: idSchema,
+          /** Its Title, or GitLab's name when the lead gave it none. */
           name: z.string(),
+          /** Whether `name` is a Title the lead gave. */
+          titled: z.boolean(),
           gitlabPath: z.string(),
           webUrl: z.string().nullable(),
           /** Null: not collected yet. */
@@ -111,6 +115,8 @@ export const testsViewSchema = z.object({
       ),
     })
   ),
+  /** Repositories the lead Excluded from unit tests. */
+  excluded: z.array(excludedRepositorySchema),
   freshness: z.array(freshnessSchema),
 });
 export type TestsView = z.infer<typeof testsViewSchema>;

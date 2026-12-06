@@ -11,6 +11,7 @@ import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 
 import {
   repositoryFlowInputSchema,
+  repositoryNameOf,
   STANDARD_FLOW,
   type Repository,
   type RepositoryFlowData,
@@ -166,7 +167,9 @@ function FlowForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="contents">
       <DialogHeader>
-        <DialogTitle>Environments of {repository.name}</DialogTitle>
+        <DialogTitle>
+          Environments of {repositoryNameOf(repository)}
+        </DialogTitle>
         <DialogDescription>
           Each Environment is one long-lived branch. Deployment Paths say which
           way changes are expected to move between them.

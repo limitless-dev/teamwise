@@ -1,21 +1,27 @@
 import type {
+  Category,
   JiraSource,
   ProjectDetail,
   Repository,
   Team,
 } from "@teamwise/contracts";
 
+import { readExclusions } from "../../collect/workspace";
 import type { Prisma } from "../../generated/prisma/client";
 
 export const repositoryInclude = {
   environments: { orderBy: { position: "asc" } },
   deploymentPaths: { include: { source: true, target: true } },
+  categories: { include: { category: true } },
 } satisfies Prisma.RepositoryInclude;
 
 export const projectDetailInclude = {
   teams: { include: { members: true }, orderBy: { name: "asc" } },
   jiraSources: { orderBy: [{ kind: "asc" }, { externalId: "asc" }] },
-  repositories: { include: repositoryInclude, orderBy: { gitlabPath: "asc" } },
+  repositories: {
+    include: repositoryInclude,
+    orderBy: [{ position: "asc" }, { gitlabPath: "asc" }],
+  },
 } satisfies Prisma.ProjectInclude;
 
 type RepositoryRow = Prisma.RepositoryGetPayload<{
@@ -51,9 +57,15 @@ export function toRepository(row: RepositoryRow): Repository {
     gitlabPath: row.gitlabPath,
     gitlabProjectId: row.gitlabProjectId,
     name: row.name,
+    title: row.title,
     webUrl: row.webUrl,
     defaultBranch: row.defaultBranch,
     coverageBranch: row.coverageBranch,
+    categoryIds: row.categories
+      .map((link) => link.category)
+      .sort((a, b) => a.position - b.position)
+      .map((category) => category.id),
+    excluded: readExclusions(row.excluded),
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
     environments: row.environments.map((environment) => ({
       id: environment.id,
@@ -74,6 +86,14 @@ export function toRepository(row: RepositoryRow): Repository {
         sourceEnvironmentId: path.sourceEnvironmentId,
         targetEnvironmentId: path.targetEnvironmentId,
       })),
+  };
+}
+
+export function toCategory(row: Prisma.CategoryGetPayload<object>): Category {
+  return {
+    id: row.id,
+    name: row.name,
+    startsWithout: readExclusions(row.startsWithout),
   };
 }
 

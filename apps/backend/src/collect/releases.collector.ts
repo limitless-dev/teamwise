@@ -14,7 +14,12 @@ import { mapLimit, ProblemLog, toIso } from "./helpers";
 import { IssueLookupService } from "./issue-lookup.service";
 import { KnownIssueKeys } from "./known-issue-keys";
 import type { ReleasesSnapshot } from "./snapshots";
-import { allRepositories, gitlabRef, type Workspace } from "./workspace";
+import {
+  gitlabRef,
+  naming,
+  repositoriesRead,
+  type Workspace,
+} from "./workspace";
 
 /**
  * How many of the newest Releases are read: one page, the most GitLab hands
@@ -45,7 +50,7 @@ export class ReleasesCollector implements Collector<ReleasesSnapshot> {
     const versions: ReleasesSnapshot["versions"] = {};
 
     await mapLimit(
-      allRepositories(workspace),
+      repositoriesRead(workspace, "releases"),
       PARALLEL,
       async ({ repository }) => {
         const ref = gitlabRef(repository);
@@ -54,7 +59,7 @@ export class ReleasesCollector implements Collector<ReleasesSnapshot> {
           null;
         const entry: RepositoryReleases = {
           repositoryId: repository.id,
-          name: repository.name,
+          ...naming(repository),
           gitlabPath: repository.gitlabPath,
           productionBranch,
           releases: [],

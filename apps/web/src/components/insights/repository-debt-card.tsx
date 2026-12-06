@@ -47,6 +47,7 @@ import {
   FilterResults,
 } from "@/components/dashboard/table-filters";
 import { TablePager } from "@/components/dashboard/table-pager";
+import { CategoryBadges } from "@/components/repositories/category-badges";
 
 import { AcceptFindingDialog } from "./accept-finding-dialog";
 import {
@@ -435,12 +436,13 @@ export function RepositoryDebtCard({
   return (
     <Card className="gap-4 pb-0">
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3>
             <ExternalLink href={repository.webUrl}>
               {repository.name}
             </ExternalLink>
           </h3>
+          <CategoryBadges repositoryId={repository.repositoryId} />
         </CardTitle>
         <CardDescription>
           {code ? (

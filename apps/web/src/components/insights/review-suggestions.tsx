@@ -4,6 +4,7 @@ import type { ReviewSuggestion } from "@teamwise/contracts";
 import { Alert, AlertDescription, AlertTitle } from "@teamwise/ui";
 
 import { plural } from "@/lib/format";
+import { useShownReference } from "@/hooks/use-shown-reference";
 import { ExternalLink } from "@/components/dashboard/markers";
 
 /**
@@ -15,6 +16,7 @@ export function ReviewSuggestions({
 }: {
   suggestions: Array<ReviewSuggestion>;
 }) {
+  const shown = useShownReference();
   if (suggestions.length === 0) return null;
   return (
     <Alert variant="info">
@@ -31,7 +33,7 @@ export function ReviewSuggestions({
                 href={suggestion.url}
                 className="text-foreground font-mono text-xs font-medium"
               >
-                {suggestion.reference}
+                {shown(suggestion.reference)}
               </ExternalLink>{" "}
               <span className="text-foreground">{suggestion.title}</span>{" "}
               changes <strong>{suggestion.area}</strong>, which only{" "}

@@ -34,7 +34,13 @@ import {
 } from "../../collect/snapshots";
 import { tally } from "../../collect/sprints.collector";
 import {
+  allRepositories,
+  excludedFrom,
   loadWorkspace,
+  naming,
+  projectsRead,
+  reads,
+  repositoriesRead,
   type Workspace,
   type WorkspaceProject,
 } from "../../collect/workspace";
@@ -67,6 +73,7 @@ const TIMELINE_AHEAD_DAYS = 120;
 const RECENT_CHANGE_DAYS = 14;
 /** The parts of a timeline event that only some kinds of event have. */
 const NO_PARTS = {
+  repositoryId: null,
   summary: null,
   from: null,
   to: null,
@@ -97,14 +104,22 @@ export class DashboardsService {
       "mergeRequests",
       mergeRequestsSnapshotSchema
     );
-    // A Repository removed in Settings disappears at once, not at the next refresh.
-    const repositoryIds = new Set(
-      workspace.projects.flatMap((p) => p.repositories.map((r) => r.id))
+    // A Repository removed in Settings, or Excluded from Merge Requests,
+    // disappears at once, and a new Title shows at once: neither waits for
+    // the next refresh.
+    const called = new Map(
+      repositoriesRead(workspace, "mergeRequests").map(({ repository }) => [
+        repository.id,
+        repository.label,
+      ])
     );
     const staleBefore =
       Date.now() - settings.thresholds.staleMergeRequestDays * DAY_MS;
     const current = (list: MergeRequest[]) =>
-      list.filter((mr) => repositoryIds.has(mr.repositoryId));
+      list.flatMap((mr) => {
+        const repositoryName = called.get(mr.repositoryId);
+        return repositoryName === undefined ? [] : [{ ...mr, repositoryName }];
+      });
     return {
       open: current(snapshot?.open ?? []).map((mr) => ({
         ...mr,
@@ -126,6 +141,7 @@ export class DashboardsService {
     return {
       ...(await this.loadMergeRequests(settings, workspace)),
       staleAfterDays: settings.thresholds.staleMergeRequestDays,
+      excluded: excludedFrom(workspace, "mergeRequests"),
       freshness: await this.refresh.freshness(["mergeRequests"]),
     };
   }
@@ -140,7 +156,7 @@ export class DashboardsService {
       this.snapshots.read("pipelines", pipelinesSnapshotSchema),
     ]);
     return {
-      projects: workspace.projects
+      projects: projectsRead(workspace, "environments")
         .filter((project) => project.repositories.length > 0)
         .map((project) => ({
           projectId: project.id,
@@ -152,7 +168,7 @@ export class DashboardsService {
             );
             return {
               repositoryId: repository.id,
-              name: repository.name,
+              ...naming(repository),
               gitlabPath: repository.gitlabPath,
               webUrl: repository.webUrl,
               environments: repository.environments.map((environment) => ({
@@ -171,6 +187,7 @@ export class DashboardsService {
             };
           }),
         })),
+      excluded: excludedFrom(workspace, "environments"),
       issues: withoutPlaceholders(gaps?.issues ?? {}, settings.placeholders),
       freshness: await this.refresh.freshness(["gaps", "pipelines"]),
     };
@@ -255,7 +272,7 @@ export class DashboardsService {
       this.snapshots.read("releases", releasesSnapshotSchema),
     ]);
     return {
-      projects: workspace.projects
+      projects: projectsRead(workspace, "releases")
         .filter(
           (project) =>
             project.repositories.length > 0 ||
@@ -264,23 +281,24 @@ export class DashboardsService {
         .map((project) => ({
           projectId: project.id,
           projectName: project.name,
-          repositories: project.repositories.map(
-            (repository) =>
-              snapshot?.repositories[repository.id] ?? {
-                repositoryId: repository.id,
-                name: repository.name,
-                gitlabPath: repository.gitlabPath,
-                productionBranch:
-                  repository.environments.find((env) => env.isProduction)
-                    ?.branch ?? null,
-                releases: [],
-                olderNotRead: false,
-                unreleased: null,
-                problem: null,
-              }
-          ),
+          repositories: project.repositories.map((repository) => ({
+            ...(snapshot?.repositories[repository.id] ?? {
+              repositoryId: repository.id,
+              gitlabPath: repository.gitlabPath,
+              productionBranch:
+                repository.environments.find((env) => env.isProduction)
+                  ?.branch ?? null,
+              releases: [],
+              olderNotRead: false,
+              unreleased: null,
+              problem: null,
+            }),
+            // As it is called now, whatever it was called when collected.
+            ...naming(repository),
+          })),
           versions: snapshot?.versions[project.id] ?? [],
         })),
+      excluded: excludedFrom(workspace, "releases"),
       issues: withoutPlaceholders(
         snapshot?.issues ?? {},
         settings.placeholders
@@ -305,6 +323,7 @@ export class DashboardsService {
 
     for (const project of workspace.projects) {
       for (const repository of project.repositories) {
+        if (!reads(repository, "releases")) continue;
         for (const release of releases?.repositories[repository.id]?.releases ??
           []) {
           if (!release.at) continue;
@@ -317,11 +336,12 @@ export class DashboardsService {
             key: `release:${repository.id}:${release.tag}`,
             kind: "release",
             at: release.at,
-            title: `${repository.name} ${release.tag} released`,
+            title: `${repository.label} ${release.tag} released`,
             detail: contents,
-            subject: `${repository.name} ${release.tag}`,
+            subject: `${repository.label} ${release.tag}`,
             note: contents,
             projectName: project.name,
+            repositoryId: repository.id,
             url: release.url,
             overdue: false,
           });
@@ -453,6 +473,7 @@ export class DashboardsService {
           to: mr.targetBranch,
           person: mr.author?.name ?? null,
           projectName: mr.projectName,
+          repositoryId: mr.repositoryId,
           url: mr.url,
           overdue: false,
         });
@@ -473,6 +494,7 @@ export class DashboardsService {
         to: mr.targetBranch,
         person: mr.author?.name ?? null,
         projectName: mr.projectName,
+        repositoryId: mr.repositoryId,
         url: mr.url,
         overdue: false,
       });
@@ -506,20 +528,21 @@ export class DashboardsService {
       this.snapshots.read("coverage", testsSnapshotSchema),
     ]);
     return {
-      projects: workspace.projects
+      projects: projectsRead(workspace, "tests")
         .filter((project) => project.repositories.length > 0)
         .map((project) => ({
           projectId: project.id,
           projectName: project.name,
           repositories: project.repositories.map((repository) => ({
             repositoryId: repository.id,
-            name: repository.name,
+            ...naming(repository),
             gitlabPath: repository.gitlabPath,
             webUrl: repository.webUrl,
             coverage: collected?.repositories[repository.id]?.coverage ?? null,
             tests: collected?.repositories[repository.id]?.tests ?? null,
           })),
         })),
+      excluded: excludedFrom(workspace, "tests"),
       freshness: await this.refresh.freshness(["coverage"]),
     };
   }
@@ -530,19 +553,20 @@ export class DashboardsService {
       this.snapshots.read("vulnerabilities", vulnerabilitiesSnapshotSchema),
     ]);
     return {
-      projects: workspace.projects
+      projects: projectsRead(workspace, "vulnerabilities")
         .filter((project) => project.repositories.length > 0)
         .map((project) => ({
           projectId: project.id,
           projectName: project.name,
           repositories: project.repositories.map((repository) => ({
             repositoryId: repository.id,
-            name: repository.name,
+            ...naming(repository),
             gitlabPath: repository.gitlabPath,
             webUrl: repository.webUrl,
             vulnerabilities: collected?.repositories[repository.id] ?? null,
           })),
         })),
+      excluded: excludedFrom(workspace, "vulnerabilities"),
       freshness: await this.refresh.freshness(["vulnerabilities"]),
     };
   }
@@ -573,8 +597,27 @@ export class DashboardsService {
       priority: attentionPriority(item.kind, facts, now),
       subject: attentionSubject(item),
     });
+    // What is aimed at the lead is listed whatever the lead Excluded its
+    // Repository from; the Repository is found only to filter by it.
+    const byPath = new Map(
+      allRepositories(workspace).map(({ repository }) => [
+        repository.gitlabPath.toLowerCase(),
+        repository.id,
+      ])
+    );
+    const repositoryOf = (reference: string | null) =>
+      (reference && byPath.get(reference.split(/[!#]/)[0]!.toLowerCase())) ||
+      null;
     const items: AttentionItem[] = (personal?.items ?? []).map(
-      ({ facts, ...item }) => ranked(item, facts)
+      ({ facts, ...item }) =>
+        ranked(
+          {
+            ...item,
+            repositoryId:
+              item.system === "gitlab" ? repositoryOf(item.reference) : null,
+          },
+          facts
+        )
     );
     const team = (
       item: Omit<AttentionItem, "scope" | "dismissed" | "priority" | "subject">,
@@ -590,7 +633,9 @@ export class DashboardsService {
 
     for (const project of workspace.projects) {
       for (const repository of project.repositories) {
-        for (const environment of repository.environments) {
+        for (const environment of reads(repository, "environments")
+          ? repository.environments
+          : []) {
           const pipeline = pipelines?.byEnvironment[environment.id];
           if (pipeline?.status !== "failed") continue;
           items.push(
@@ -598,11 +643,12 @@ export class DashboardsService {
               key: `pipeline-failed:${environment.id}:${pipeline.id}`,
               kind: "pipeline_failed",
               system: "gitlab",
-              title: `Pipeline failed on ${environment.name} of ${repository.name}`,
+              title: `Pipeline failed on ${environment.name} of ${repository.label}`,
               detail: `The latest pipeline on the ${environment.branch} branch did not pass`,
               reference: repository.gitlabPath,
               url: pipeline.url,
               projectName: project.name,
+              repositoryId: repository.id,
               actor: null,
               occurredAt: pipeline.at,
               target: null,
@@ -610,7 +656,9 @@ export class DashboardsService {
           );
         }
 
-        const found = vulnerabilities?.repositories[repository.id];
+        const found = reads(repository, "vulnerabilities")
+          ? vulnerabilities?.repositories[repository.id]
+          : undefined;
         if (found && found.open.critical + found.open.high > 0) {
           const { critical, high } = found.open;
           items.push(
@@ -626,13 +674,14 @@ export class DashboardsService {
                   .filter(Boolean)
                   .join(
                     " and "
-                  )} severity ${critical + high === 1 ? "vulnerability" : "vulnerabilities"} open in ${repository.name}`,
+                  )} severity ${critical + high === 1 ? "vulnerability" : "vulnerabilities"} open in ${repository.label}`,
                 detail: `In ${plural(found.packages.filter((p) => p.open.critical + p.open.high > 0).length, "Package")}`,
                 reference: repository.gitlabPath,
                 url: repository.webUrl
                   ? `${repository.webUrl}/-/security/vulnerability_report`
                   : null,
                 projectName: project.name,
+                repositoryId: repository.id,
                 actor: null,
                 occurredAt: null,
                 target: null,
@@ -651,6 +700,7 @@ export class DashboardsService {
           reference: issue.key,
           url: issue.url,
           projectName: project.name,
+          repositoryId: null,
           actor: issue.assignee?.displayName ?? null,
           target: { type: "jira_issue" as const, issueKey: issue.key },
         };
@@ -702,6 +752,7 @@ export class DashboardsService {
           reference: mr.reference,
           url: mr.url,
           projectName: mr.projectName,
+          repositoryId: mr.repositoryId,
           actor: mr.author?.name ?? null,
           occurredAt: mr.updatedAt,
           target: {
@@ -731,6 +782,7 @@ export class DashboardsService {
               reference: null,
               url: null,
               projectName: project.projectName,
+              repositoryId: repository.repositoryId,
               actor: null,
               occurredAt: null,
               target: null,

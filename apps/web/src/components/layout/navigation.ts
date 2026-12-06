@@ -17,6 +17,7 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
   TagIcon,
+  TagsIcon,
   TimerResetIcon,
   UserPenIcon,
   UsersIcon,
@@ -46,6 +47,7 @@ export type Destination =
   | "/settings/members"
   | "/settings/authors"
   | "/settings/areas"
+  | "/settings/categories"
   | "/settings/refresh"
   | "/settings/ai";
 
@@ -132,6 +134,7 @@ export const SECTIONS: Array<Section> = [
       },
       { to: "/settings/members", title: "Members", icon: UsersIcon },
       { to: "/settings/authors", title: "Authors", icon: UserPenIcon },
+      { to: "/settings/categories", title: "Categories", icon: TagsIcon },
       { to: "/settings/areas", title: "Areas", icon: FoldersIcon },
       {
         to: "/settings/refresh",

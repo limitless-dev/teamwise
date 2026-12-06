@@ -46,6 +46,7 @@ import {
   ColumnFilter,
   FilterResults,
 } from "@/components/dashboard/table-filters";
+import { CategoryBadges } from "@/components/repositories/category-badges";
 
 import { AiPack } from "./ai-pack";
 import { formatCount } from "./debt-helpers";
@@ -197,12 +198,13 @@ export function RepositoryKnowledgeCard({
   return (
     <Card className="gap-4 pb-0">
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3>
             <ExternalLink href={repository.webUrl}>
               {repository.name}
             </ExternalLink>
           </h3>
+          <CategoryBadges repositoryId={repository.repositoryId} />
         </CardTitle>
         <CardDescription>
           {repository.read

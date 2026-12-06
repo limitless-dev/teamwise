@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -12,12 +14,14 @@ import type {
   ProjectSummary,
   Repository,
   RepositoryData,
+  RepositoryDirectory,
   RepositoryFlowData,
   RepositoryUpdate,
   Team,
   TeamData,
 } from "@teamwise/contracts";
 
+import { allRepositories, loadWorkspace } from "../../collect/workspace";
 import { GitlabClient } from "../../integrations/gitlab/gitlab.client";
 import type { GitlabProject } from "../../integrations/gitlab/gitlab.schemas";
 import { IntegrationError } from "../../integrations/http/integration-error";
@@ -27,6 +31,7 @@ import { SettingsService } from "../settings/settings.service";
 import {
   projectDetailInclude,
   repositoryInclude,
+  toCategory,
   toJiraSource,
   toProjectDetail,
   toRepository,
@@ -60,6 +65,10 @@ const confirmedRepository = (project: GitlabProject) => ({
   defaultBranch: project.default_branch ?? null,
   verifiedAt: new Date(),
 });
+
+/** The same name to a reader, whatever its capitals or accents. */
+const same = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
 
 const jiraSourceLabel = (kind: "PROJECT" | "BOARD", externalId: string) =>
   kind === "PROJECT"
@@ -250,10 +259,17 @@ export class ProjectsService {
     const coverageBranch =
       data.coverageBranch ?? (await this.settings.get()).defaultCoverageBranch;
 
+    // A new Repository goes last in the lead's order.
+    const last = await this.prisma.repository.aggregate({
+      where: { projectId },
+      _max: { position: true },
+    });
+
     const row = await this.prisma.repository.create({
       data: {
         projectId,
         coverageBranch,
+        position: (last._max.position ?? -1) + 1,
         ...(remote ?? {
           gitlabPath,
           name: gitlabPath.split("/").at(-1) ?? gitlabPath,
@@ -264,16 +280,121 @@ export class ProjectsService {
     return toRepository(row);
   }
 
+  /**
+   * Saves what the lead says of a Repository: its Title, its Categories,
+   * its coverage branch and what it is Excluded from. The exclusions are
+   * taken as sent; what a Category starts without was laid over them in the
+   * form, where the lead could see it.
+   */
   async updateRepository(
     id: string,
     data: RepositoryUpdate
   ): Promise<Repository> {
+    if (data.title) await this.assertTitleFree(id, data.title);
+    const known = await this.prisma.category.count({
+      where: { id: { in: data.categoryIds } },
+    });
+    if (known !== new Set(data.categoryIds).size) {
+      throw new NotFoundException("One of those Categories no longer exists.");
+    }
     const row = await this.prisma.repository.update({
       where: { id },
-      data,
+      data: {
+        title: data.title,
+        coverageBranch: data.coverageBranch,
+        excluded: data.excluded,
+        categories: {
+          deleteMany: {},
+          create: [...new Set(data.categoryIds)].map((categoryId) => ({
+            categoryId,
+          })),
+        },
+      },
       include: repositoryInclude,
     });
     return toRepository(row);
+  }
+
+  /**
+   * A Title names one Repository on every screen, so no other Repository
+   * may have it, as its Title or as the name GitLab gives it.
+   */
+  private async assertTitleFree(id: string, title: string): Promise<void> {
+    const others = await this.prisma.repository.findMany({
+      where: { NOT: { id } },
+      select: {
+        title: true,
+        name: true,
+        gitlabPath: true,
+        project: { select: { name: true } },
+      },
+    });
+    const holder = others.find(
+      (other) =>
+        (other.title !== null && same(other.title, title)) ||
+        same(other.name, title)
+    );
+    if (!holder) return;
+    const where = `${holder.gitlabPath} in ${holder.project.name}`;
+    throw new ConflictException({
+      statusCode: 409,
+      code: "title_taken",
+      message: `"${title}" is what ${where} is already called.`,
+      issues: [{ path: "title", message: `Already the name of ${where}` }],
+    });
+  }
+
+  /** Puts a Project's Repositories in the order the lead dragged them into. */
+  async orderRepositories(
+    projectId: string,
+    repositoryIds: string[]
+  ): Promise<ProjectDetail> {
+    const rows = await this.prisma.repository.findMany({
+      where: { projectId },
+      select: { id: true },
+    });
+    const own = new Set(rows.map((row) => row.id));
+    if (
+      repositoryIds.length !== own.size ||
+      new Set(repositoryIds).size !== own.size ||
+      !repositoryIds.every((id) => own.has(id))
+    ) {
+      throw new BadRequestException(
+        "The Repositories of this Project have changed. Reload the page and order them again."
+      );
+    }
+    await this.prisma.$transaction(
+      repositoryIds.map((id, position) =>
+        this.prisma.repository.update({ where: { id }, data: { position } })
+      )
+    );
+    return this.get(projectId);
+  }
+
+  /**
+   * Every Repository as the screens name it, with its Categories and what
+   * it is Excluded from, beside the lead's list of Categories.
+   */
+  async directory(): Promise<RepositoryDirectory> {
+    const [workspace, categories] = await Promise.all([
+      loadWorkspace(this.prisma),
+      this.prisma.category.findMany({ orderBy: { position: "asc" } }),
+    ]);
+    return {
+      categories: categories.map(toCategory),
+      repositories: allRepositories(workspace).map(
+        ({ project, repository }) => ({
+          repositoryId: repository.id,
+          projectId: project.id,
+          projectName: project.name,
+          name: repository.label,
+          titled: repository.title !== null,
+          gitlabPath: repository.gitlabPath,
+          categoryIds: repository.categoryIds,
+          excluded: repository.excluded,
+        })
+      ),
+    };
   }
 
   /**

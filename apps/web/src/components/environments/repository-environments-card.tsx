@@ -7,6 +7,7 @@ import type {
 import { Card } from "@teamwise/ui";
 
 import { ExternalLink } from "@/components/dashboard/markers";
+import { CategoryBadges } from "@/components/repositories/category-badges";
 
 import { DeploymentPathRow } from "./deployment-path-row";
 import { EnvironmentStrip } from "./environment-strip";
@@ -49,6 +50,10 @@ export function RepositoryEnvironmentsCard({
           <span className="text-muted-foreground font-mono text-xs">
             {repository.gitlabPath}
           </span>
+          <CategoryBadges
+            repositoryId={repository.repositoryId}
+            className="self-center"
+          />
         </div>
         {repository.environments.length === 0 ? (
           <p className="text-muted-foreground text-sm">

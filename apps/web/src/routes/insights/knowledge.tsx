@@ -43,6 +43,10 @@ import { RepositoryKnowledgeCard } from "@/components/insights/repository-knowle
 import { ReviewSuggestions } from "@/components/insights/review-suggestions";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
+import { CategoryGroups } from "@/components/repositories/category-groups";
+import { ExcludedNote } from "@/components/repositories/excluded-note";
+import { RepositoryFilterBar } from "@/components/repositories/repository-filter-bar";
+import { useRepositoryFilters } from "@/components/repositories/repository-filters";
 
 const NOBODY = "nobody";
 
@@ -125,8 +129,10 @@ function KnowledgePage() {
   const knowledge = useKnowledge(without);
   const ai = useAiStatus();
   const view = knowledge.data;
-  const projects = view?.projects ?? [];
-  const summary = view ? summarise(view) : null;
+  const repositories = useRepositoryFilters(view?.projects);
+  const projects = repositories.narrow(view?.projects ?? []);
+  const shown = view ? { ...view, projects } : null;
+  const summary = shown ? summarise(shown) : null;
 
   return (
     <Page
@@ -147,7 +153,8 @@ function KnowledgePage() {
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-96 w-full" />
         </div>
-      ) : !view ? null : projects.length === 0 ? (
+      ) : !view || !shown ? null : view.projects.length === 0 &&
+        view.excluded.length === 0 ? (
         <Empty className="border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -167,7 +174,7 @@ function KnowledgePage() {
         </Empty>
       ) : (
         <>
-          <Summary view={view} />
+          <Summary view={shown} />
 
           {view.unsortedAuthors > 0 ? (
             <Alert variant="info">
@@ -241,18 +248,24 @@ function KnowledgePage() {
 
           <ReviewSuggestions suggestions={view.suggestions} />
 
+          <RepositoryFilterBar repositories={repositories} />
+
           {projects.map((project) => (
             <section key={project.projectId} className="flex flex-col gap-3">
               <ProjectHeading name={project.projectName} />
-              {project.repositories.map((repository) => (
-                <RepositoryKnowledgeCard
-                  key={repository.repositoryId}
-                  repository={repository}
-                  whatIf={view.without?.memberId ?? null}
-                />
-              ))}
+              <CategoryGroups repositories={project.repositories}>
+                {(repository) => (
+                  <RepositoryKnowledgeCard
+                    key={repository.repositoryId}
+                    repository={repository}
+                    whatIf={view.without?.memberId ?? null}
+                  />
+                )}
+              </CategoryGroups>
             </section>
           ))}
+
+          <ExcludedNote excluded={view.excluded} from="Insights" />
         </>
       )}
     </Page>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actionLogEntrySchema } from "./actions";
 import { idSchema, timestampSchema } from "./common";
 import { issueDirectorySchema } from "./issues";
+import { excludedRepositorySchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 // ── Authors ─────────────────────────────────────────────────────────────────
@@ -180,7 +181,10 @@ export type AreaDebt = z.infer<typeof areaDebtSchema>;
 
 export const repositoryDebtSchema = z.object({
   repositoryId: idSchema,
+  /** Its Title, or GitLab's name when the lead gave it none. */
   name: z.string(),
+  /** Whether `name` is a Title the lead gave. */
+  titled: z.boolean(),
   gitlabPath: z.string(),
   webUrl: z.string().nullable(),
   /** Null: not read yet. */
@@ -214,6 +218,8 @@ export const debtViewSchema = z.object({
       repositories: z.array(repositoryDebtSchema),
     })
   ),
+  /** Repositories the lead Excluded from Insights. */
+  excluded: z.array(excludedRepositorySchema),
   issues: issueDirectorySchema,
   /** Authors nobody has sorted yet. */
   unsortedAuthors: z.number().int(),
@@ -340,7 +346,10 @@ export type ReviewSuggestion = z.infer<typeof reviewSuggestionSchema>;
 
 export const repositoryKnowledgeSchema = z.object({
   repositoryId: idSchema,
+  /** Its Title, or GitLab's name when the lead gave it none. */
   name: z.string(),
+  /** Whether `name` is a Title the lead gave. */
+  titled: z.boolean(),
   gitlabPath: z.string(),
   webUrl: z.string().nullable(),
   /** Files whose lines were attributed so far. Null: not read yet. */
@@ -366,6 +375,8 @@ export const knowledgeViewSchema = z.object({
     })
   ),
   suggestions: z.array(reviewSuggestionSchema),
+  /** Repositories the lead Excluded from Insights. */
+  excluded: z.array(excludedRepositorySchema),
   unsortedAuthors: z.number().int(),
   freshness: z.array(freshnessSchema),
 });

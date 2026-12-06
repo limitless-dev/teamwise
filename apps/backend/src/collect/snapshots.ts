@@ -34,9 +34,12 @@ export const attentionFactsSchema = z.object({
 });
 export type AttentionFacts = z.infer<typeof attentionFactsSchema>;
 
-/** A personal item as collected: not yet ranked or matched to a subject. */
+/**
+ * A personal item as collected: not yet ranked, nor matched to a subject or
+ * to the Repository it is about.
+ */
 export const collectedAttentionItemSchema = attentionItemSchema
-  .omit({ priority: true, subject: true })
+  .omit({ priority: true, subject: true, repositoryId: true })
   .extend({ facts: attentionFactsSchema.optional() });
 export type CollectedAttentionItem = z.infer<
   typeof collectedAttentionItemSchema

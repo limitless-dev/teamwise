@@ -16,6 +16,7 @@ const item = (over: Partial<AttentionItem>): AttentionItem => ({
   reference: "ATLAS-1",
   url: null,
   projectName: "Atlas",
+  repositoryId: null,
   actor: null,
   occurredAt: null,
   dismissed: false,

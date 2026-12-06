@@ -3,7 +3,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-import type { JiraSource, Repository, Team } from "@teamwise/contracts";
+import {
+  repositoryNameOf,
+  type JiraSource,
+  type Repository,
+  type Team,
+} from "@teamwise/contracts";
 import {
   Badge,
   Button,
@@ -24,6 +29,8 @@ import {
   useRemoveFromProject,
   type RemovableKind,
 } from "@/hooks/api/use-projects";
+import { useOrderRepositories } from "@/hooks/api/use-repositories";
+import { useDragOrder } from "@/hooks/use-drag-order";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Page } from "@/components/layout/page";
 import { QueryError } from "@/components/layout/query-error";
@@ -85,6 +92,15 @@ function ProjectPage() {
   const project = useProject(projectId);
   const members = useMembers();
   const deleteProject = useDeleteProject();
+  const reorder = useOrderRepositories(projectId);
+  const order = useDragOrder(
+    (project.data?.repositories ?? []).map((repository) => repository.id),
+    (repositoryIds) => {
+      reorder.mutate(repositoryIds, {
+        onError: (error) => toast.error(errorMessage(error)),
+      });
+    }
+  );
 
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -130,7 +146,7 @@ function ProjectPage() {
     setRemoval({
       kind: "repositories",
       id: repository.id,
-      title: `Remove ${repository.name}?`,
+      title: `Remove ${repositoryNameOf(repository)}?`,
       description:
         "Its Environments and Deployment Paths are removed from teamwise too. Nothing changes in GitLab.",
       confirmLabel: "Remove Repository",
@@ -232,7 +248,7 @@ function ProjectPage() {
 
       <Section
         title="Repositories"
-        description="The GitLab codebases of this Project. Each has its own Environments and Deployment Paths."
+        description="The GitLab codebases of this Project, in the order every screen lists them: drag one by its handle to move it. Each has its own Environments and Deployment Paths."
         action={
           <AddButton
             label="Add a Repository"
@@ -253,6 +269,7 @@ function ProjectPage() {
               <RepositoryCard
                 key={repository.id}
                 repository={repository}
+                order={order}
                 onRemove={() => {
                   removeRepository(repository);
                 }}

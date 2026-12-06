@@ -17,7 +17,7 @@ import {
 import { PARALLEL, type Collected, type Collector } from "./collector";
 import { mapLimit, ProblemLog, toIso } from "./helpers";
 import type { VulnerabilitiesSnapshot } from "./snapshots";
-import { allRepositories, gitlabRef, type Workspace } from "./workspace";
+import { gitlabRef, repositoriesRead, type Workspace } from "./workspace";
 
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "other"];
 const noCounts = (): SeverityCounts => ({
@@ -109,7 +109,7 @@ export class VulnerabilitiesCollector implements Collector<VulnerabilitiesSnapsh
     const repositories: VulnerabilitiesSnapshot["repositories"] = {};
 
     await mapLimit(
-      allRepositories(workspace),
+      repositoriesRead(workspace, "vulnerabilities"),
       PARALLEL,
       async ({ repository }) => {
         const reading = await log.attempt(

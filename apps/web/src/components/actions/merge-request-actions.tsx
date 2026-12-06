@@ -39,6 +39,7 @@ import {
 } from "@/hooks/api/use-actions";
 import { useAiStatus } from "@/hooks/api/use-ai";
 import { useIdentity } from "@/hooks/api/use-app-info";
+import { useShownReference } from "@/hooks/use-shown-reference";
 import { PipelineStatus } from "@/components/dashboard/markers";
 import { FormError, FormField } from "@/components/form-field";
 import { QueryError } from "@/components/layout/query-error";
@@ -63,6 +64,9 @@ function ApproveOrComment({
 }) {
   const options = useMergeRequestOptions(target);
   const identity = useIdentity();
+  // On the screen the Merge Request goes by its Repository's Title; GitLab
+  // is still told which one by `target`.
+  const reference = useShownReference()(target.reference);
   const approve = useApproveMergeRequest();
   const comment = useCommentOnMergeRequest();
   const [previewing, setPreviewing] = useState(action === "approve");
@@ -85,7 +89,7 @@ function ApproveOrComment({
     if (action === "approve") {
       approve.mutate(target, {
         onSuccess: () => {
-          toast.success(`Approved ${target.reference}`);
+          toast.success(`Approved ${reference}`);
           onDone();
         },
       });
@@ -94,7 +98,7 @@ function ApproveOrComment({
         { ...target, body: { body } },
         {
           onSuccess: () => {
-            toast.success(`Comment posted on ${target.reference}`);
+            toast.success(`Comment posted on ${reference}`);
             onDone();
           },
         }
@@ -106,7 +110,7 @@ function ApproveOrComment({
     <>
       <DialogHeader>
         <DialogTitle>
-          {action === "approve" ? "Approve" : "Comment on"} {target.reference}
+          {action === "approve" ? "Approve" : "Comment on"} {reference}
         </DialogTitle>
         <DialogDescription>
           {mr ? mr.title : "Reading the Merge Request from GitLab…"}
@@ -163,14 +167,14 @@ function ApproveOrComment({
                   </p>
                 ) : (
                   <SendPreview
-                    heading={`Your approval will be recorded on ${target.reference}`}
+                    heading={`Your approval will be recorded on ${reference}`}
                     sender={me}
                   />
                 )}
               </>
             ) : previewing ? (
               <SendPreview
-                heading={`This comment will be posted on ${target.reference}`}
+                heading={`This comment will be posted on ${reference}`}
                 sender={me}
               >
                 {body}
@@ -244,6 +248,7 @@ export function MergeRequestActionsMenu({
   onSummary?: () => void;
 }) {
   const ai = useAiStatus();
+  const reference = useShownReference()(target.reference);
   const [action, setAction] = useState<MergeRequestAction | null>(null);
   const writing = action === "approve" || action === "comment" ? action : null;
 
@@ -255,7 +260,7 @@ export function MergeRequestActionsMenu({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Actions for ${target.reference}`}
+              aria-label={`Actions for ${reference}`}
             />
           }
         >
