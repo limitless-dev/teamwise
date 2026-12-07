@@ -274,7 +274,7 @@ export class ActionsService {
     const issueKeys = [...new Set(keys)];
     const results = await this.sendBulk(issueKeys, change);
     if (results.some((result) => result.succeeded)) {
-      void this.refresh.runAll(["attention", "sprints"]);
+      this.refresh.collectAfterWrite(["attention", "sprints"]);
     }
     return { results };
   }
@@ -530,7 +530,7 @@ export class ActionsService {
     }
     const entry = await this.keep(fields, null);
     // So the screens show the change without waiting for the next refresh.
-    void this.refresh.runAll(refresh);
+    this.refresh.collectAfterWrite(refresh);
     return entry;
   }
 

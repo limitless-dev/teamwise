@@ -48,6 +48,10 @@ export class RefreshService
 {
   private readonly logger = new Logger("Refresh");
   private readonly inFlight = new Map<PollingKind, Promise<void>>();
+  /** The collection that follows the one under way, per kind: see `runFresh`. */
+  private readonly following = new Map<PollingKind, Promise<void>>();
+  /** What writes asked to be collected again and is not stored yet. */
+  private readonly owed = new Set<Promise<void>>();
   private readonly collectors: Record<PollingKind, Collector<unknown>>;
   private scheduler: RefreshStatus["scheduler"] = "off";
   private queue: Queue | null = null;
@@ -179,13 +183,54 @@ export class RefreshService
     return running;
   }
 
-  async runAll(kinds: PollingKind[] = ALL_KINDS): Promise<void> {
+  /**
+   * Collects one kind from a reading that starts now. A collection already
+   * under way may have read Jira or GitLab before the change that prompted
+   * this one, so it is let finish and another follows it: one, however many
+   * ask meanwhile.
+   */
+  private runFresh(kind: PollingKind): Promise<void> {
+    const running = this.inFlight.get(kind);
+    if (!running) return this.run(kind);
+    let following = this.following.get(kind);
+    if (!following) {
+      following = running.then(() => {
+        this.following.delete(kind);
+        return this.run(kind);
+      });
+      this.following.set(kind, following);
+    }
+    return following;
+  }
+
+  async runAll(
+    kinds: PollingKind[] = ALL_KINDS,
+    { fresh = false }: { fresh?: boolean } = {}
+  ): Promise<void> {
+    const run = (kind: PollingKind) =>
+      fresh ? this.runFresh(kind) : this.run(kind);
     // Sprints first: the issue keys seen there tell the other collectors
     // which words in a commit message are issue keys.
-    if (kinds.includes("sprints")) await this.run("sprints");
+    if (kinds.includes("sprints")) await run("sprints");
     await Promise.all(
-      kinds.filter((kind) => kind !== "sprints").map((kind) => this.run(kind))
+      kinds.filter((kind) => kind !== "sprints").map((kind) => run(kind))
     );
+  }
+
+  /**
+   * A write to Jira or GitLab went through: collects what it changed, in
+   * the background, from readings that start after it.
+   */
+  collectAfterWrite(kinds: PollingKind[]) {
+    const collected = this.runAll(kinds, { fresh: true }).finally(() =>
+      this.owed.delete(collected)
+    );
+    this.owed.add(collected);
+  }
+
+  /** Resolves once everything writes asked to be collected again is stored. */
+  async written(): Promise<void> {
+    await Promise.all(this.owed);
   }
 
   /** Refreshes everything shortly, once, however often it is asked. */

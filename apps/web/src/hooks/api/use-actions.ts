@@ -13,6 +13,7 @@ import type {
   JiraBulkResult,
   JiraIssueOptions,
   MergeRequestOptions,
+  RefreshStatus,
 } from "@teamwise/contracts";
 
 import { apiClient } from "@/lib/api/client";
@@ -77,20 +78,35 @@ export const actionLogQueryOptions = () =>
 
 export const useActionLog = () => useQuery(actionLogQueryOptions());
 
+/**
+ * What follows a write. The backend answers a write as soon as Jira or
+ * GitLab took it and collects what it changed in the background, so the
+ * screens are read twice: at once, which shows the refresh under way in the
+ * heading, and again the moment the backend says the new data is stored.
+ */
+function useRereadAfterWrite() {
+  const queryClient = useQueryClient();
+  return () => {
+    const reread = () =>
+      queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ACTIONS_KEY });
+    void reread();
+    void apiClient
+      .get<RefreshStatus>("/refresh/written")
+      // Whatever became of the wait, the screens are read again.
+      .catch(() => undefined)
+      .then(reread);
+  };
+}
+
 /** One write to Jira or GitLab. The screens re-read once it has gone through. */
 function useAction<Input>(path: (input: Input) => string) {
-  const queryClient = useQueryClient();
+  const reread = useRereadAfterWrite();
   return useMutation({
     mutationFn: async (input: Input & { body?: unknown }) =>
       (await apiClient.post<ActionResult>(path(input), input.body ?? {})).data
         .entry,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ACTIONS_KEY });
-      // The backend re-collects after a write; give it a moment first.
-      setTimeout(() => {
-        void queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
-      }, 1200);
-    },
+    onSettled: reread,
   });
 }
 
@@ -99,20 +115,12 @@ function useAction<Input>(path: (input: Input) => string) {
  * refusal of one of them is in that answer, not an error.
  */
 export function useBulkIssues() {
-  const queryClient = useQueryClient();
+  const reread = useRereadAfterWrite();
   return useMutation({
     mutationFn: async (input: JiraBulkInput) =>
       (await apiClient.post<JiraBulkResult>("/actions/jira/bulk", input)).data
         .results,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ACTIONS_KEY });
-      // A long list takes the backend longer to collect again.
-      for (const wait of [1500, 5000]) {
-        setTimeout(() => {
-          void queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
-        }, wait);
-      }
-    },
+    onSettled: reread,
   });
 }
 

@@ -37,6 +37,7 @@ import type {
 import { STANDARD_FLOW } from "@teamwise/contracts";
 
 import { AppModule } from "../src/app.module";
+import { SprintsCollector } from "../src/collect/sprints.collector";
 import { ApiExceptionFilter } from "../src/common/api-exception.filter";
 import { loadConfig } from "../src/config/config";
 import { SIM_GITLAB } from "../src/simulator/fixtures/world";
@@ -965,6 +966,50 @@ describe("Dashboards, actions and AI", () => {
       "Moved to In Progress",
       "Commented: Picking this up today.",
     ]);
+  });
+
+  it("says when a write has been collected again, from a reading that began after it", async () => {
+    const holder = async () => {
+      const atlas = (await get<SprintsView>("/sprints")).projects[0]!;
+      const issue = atlas.sources[0]!.boards[0]!.activeSprints[0]!.issues.find(
+        (one) => one.key === "ATLAS-147"
+      )!;
+      return issue.assignee?.displayName ?? null;
+    };
+    const assign = (memberId: string | null) =>
+      call("POST", "/actions/jira/issues/ATLAS-147/assign", { memberId });
+    await get("/refresh/written");
+    expect(await holder()).toBe("Nora Haddad");
+
+    // The write answers as soon as Jira took it. The wait that follows ends
+    // when the new reading is stored, and no refresh is asked for.
+    await assign(null);
+    await get("/refresh/written");
+    expect(await holder()).toBeNull();
+
+    // A collection under way that read Jira before the change would store
+    // the issue as it was, so the one waited for is the one after it. Here
+    // such a collection is held between its reading and its storing.
+    const sprints = app.get(SprintsCollector);
+    const collect = sprints.collect.bind(sprints);
+    let store = () => {};
+    const stored = new Promise<void>((resolve) => (store = resolve));
+    let read = () => {};
+    const hasRead = new Promise<void>((resolve) => (read = resolve));
+    sprints.collect = async (workspace) => {
+      sprints.collect = collect;
+      const collected = await collect(workspace);
+      read();
+      await stored;
+      return collected;
+    };
+    const underWay = call("POST", "/refresh", { kinds: ["sprints"] });
+    await hasRead;
+    await assign(nora.id);
+    store();
+    await get("/refresh/written");
+    expect(await holder()).toBe("Nora Haddad");
+    await underWay;
   });
 
   it("refuses a write with nothing to say, and anything that is not an issue key", async () => {

@@ -93,6 +93,17 @@ export class DashboardsController {
     return this.refresh.status();
   }
 
+  /**
+   * Answers once what the last writes changed has been collected again, so
+   * the screen that sent one knows when to read its view. A write answers as
+   * soon as Jira or GitLab took it; this is the wait that follows.
+   */
+  @Get("refresh/written")
+  async written(): Promise<RefreshStatus> {
+    await this.refresh.written();
+    return this.refresh.status();
+  }
+
   /** Collects now and answers when done, so the screen can show the result. */
   @Post("refresh")
   async refreshNow(
