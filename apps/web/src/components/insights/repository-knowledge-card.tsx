@@ -165,13 +165,10 @@ function GuideBody({
     <AiPack
       note={guide.data}
       loading={guide.isPending}
-      writing={write.isPending}
-      error={write.error ?? guide.error}
+      write={write}
+      error={guide.error}
       about="A model reads the beginning of the Area's busiest files and writes what to read first, who to ask and what to be careful of. Written only when you ask."
       askLabel="Write the guide"
-      onWrite={() => {
-        write.mutate();
-      }}
     />
   );
 }

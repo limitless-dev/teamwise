@@ -6,15 +6,14 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  Skeleton,
 } from "@teamwise/ui";
 
-import { errorMessage } from "@/lib/api/client";
 import { timeAgo } from "@/lib/format";
 import { useAiStatus, useBriefing, useWriteBriefing } from "@/hooks/api/use-ai";
 
 import { AiNoteText } from "./ai-note";
 import { opening } from "./text";
+import { WritingProgress, WritingStep } from "./writing-progress";
 
 const REMEMBER = "teamwise.briefing.open";
 
@@ -38,7 +37,9 @@ function writeOpen(open: boolean) {
  * The day's briefing, written by a model on request and kept until asked
  * for again. It is one line until opened, so it never stands between the
  * lead and the list it describes; the browser remembers which way it was
- * left. Absent altogether when no LLM gateway is configured.
+ * left. While it is being written the line says what the model is doing,
+ * and opened it shows the text as it comes; the writing goes on if the lead
+ * goes elsewhere. Absent altogether when no LLM gateway is configured.
  */
 export function BriefingBar() {
   const status = useAiStatus();
@@ -55,7 +56,7 @@ export function BriefingBar() {
   const writeNow = () => {
     // The answer is what was asked for, so it is shown when it comes.
     setOpen(true);
-    write.mutate();
+    write.ask();
   };
   const label = (
     <>
@@ -67,7 +68,7 @@ export function BriefingBar() {
   );
 
   // Nothing written yet: there is nothing to open, only something to ask for.
-  if (!note && !write.isPending && !write.isError) {
+  if (!note && !write.isWriting && !write.error) {
     return (
       <div className="bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2">
         {label}
@@ -91,13 +92,20 @@ export function BriefingBar() {
       <CollapsibleTrigger className="group focus-visible:focus-ring-inset flex min-h-12 w-full items-center gap-3 rounded-lg px-4 py-2 text-start outline-none">
         {label}
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
-          {write.isPending
-            ? "Writing…"
-            : open || !note
-              ? "A model's reading of this list. Written only when you ask."
-              : opening(note.content)}
+          {write.isWriting ? (
+            // Opened, the steps are below; folded, this line is all there is.
+            open ? (
+              "Being written"
+            ) : (
+              <WritingStep writing={write.writing} />
+            )
+          ) : open || !note ? (
+            "A model's reading of this list. Written only when you ask."
+          ) : (
+            opening(note.content)
+          )}
         </span>
-        {note && !write.isPending ? (
+        {note && !write.isWriting ? (
           <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
             {note.outdated ? (
               <span className="text-warning">The data has changed since</span>
@@ -113,17 +121,13 @@ export function BriefingBar() {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="flex flex-col items-start gap-4 border-t px-4 py-4">
-          {write.isPending ? (
-            <div className="w-full max-w-prose space-y-2">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-5/6" />
-              <Skeleton className="h-4 w-2/3" />
-            </div>
+          {write.isWriting ? (
+            <WritingProgress writing={write.writing} className="w-full" />
           ) : (
             <>
-              {write.isError ? (
+              {write.error ? (
                 <p role="alert" className="text-destructive text-sm">
-                  {errorMessage(write.error)}
+                  {write.error}
                 </p>
               ) : null}
               {note ? <AiNoteText note={note} className="max-w-prose" /> : null}
@@ -132,7 +136,7 @@ export function BriefingBar() {
           <Button
             variant="outline"
             size="sm"
-            disabled={write.isPending}
+            disabled={write.isWriting}
             onClick={writeNow}
           >
             <RefreshCwIcon data-icon="inline-start" />

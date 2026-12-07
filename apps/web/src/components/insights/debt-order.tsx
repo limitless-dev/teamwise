@@ -3,11 +3,11 @@ import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 import type { RepositoryDebt } from "@teamwise/contracts";
 import { Button } from "@teamwise/ui";
 
-import { errorMessage } from "@/lib/api/client";
 import { timeAgo } from "@/lib/format";
 import { useWriteDebtOrder } from "@/hooks/api/use-ai";
 import { AiNoteText } from "@/components/ai/ai-note";
 import { AiText } from "@/components/ai/ai-text";
+import { WritingProgress } from "@/components/ai/writing-progress";
 
 import type { useModelOrder } from "./model-order";
 
@@ -50,9 +50,9 @@ export function DebtOrder({
         <Button
           variant="outline"
           size="sm"
-          disabled={write.isPending || !hasOpen}
+          disabled={write.isWriting || !hasOpen}
           onClick={() => {
-            write.mutate();
+            write.ask();
           }}
         >
           {note ? (
@@ -60,19 +60,22 @@ export function DebtOrder({
           ) : (
             <SparklesIcon data-icon="inline-start" />
           )}
-          {write.isPending
-            ? "Reading the files…"
+          {write.isWriting
+            ? "Being written…"
             : note
               ? "Ask again"
               : "Ask a model"}
         </Button>
       </div>
-      {write.isError ? (
+      {write.error && !write.isWriting ? (
         <p role="alert" className="text-destructive text-sm">
-          {errorMessage(write.error)}
+          {write.error}
         </p>
       ) : null}
-      {note && reading ? (
+      {write.isWriting ? (
+        // The order it is writing; the table takes it up once it has ended.
+        <WritingProgress writing={write.writing} />
+      ) : note && reading ? (
         <div className="space-y-2">
           {reading.verdict ? (
             <AiText content={reading.verdict} references={note.references} />

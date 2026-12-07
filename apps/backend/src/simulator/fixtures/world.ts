@@ -1987,6 +1987,11 @@ export const SIM_LLM_THINKING: Record<string, number> = {
   "glm-5.3-thinking": 3_000,
 };
 
+/** Simulated models whose gateway route refuses a streamed request. */
+export const SIM_LLM_UNSTREAMED: ReadonlySet<string> = new Set([
+  "glm-5.3-mini",
+]);
+
 /** How many tokens each simulated model reads before it refuses. */
 export const SIM_LLM_WINDOWS: Record<string, number> = {
   "glm-5.3": 128_000,

@@ -19,6 +19,7 @@ import {
   Badge,
   Button,
   cn,
+  Spinner,
   StatusTag,
   Table,
   TableBody,
@@ -34,7 +35,12 @@ import {
 } from "@teamwise/ui";
 
 import { formatAge, formatDateTime, plural, timeAgo } from "@/lib/format";
-import { useAiStatus, useMergeRequestSummaries } from "@/hooks/api/use-ai";
+import {
+  summarySubject,
+  useAiStatus,
+  useMergeRequestSummaries,
+} from "@/hooks/api/use-ai";
+import { useWritingsUnderWay } from "@/hooks/api/use-writings";
 import { useNaming } from "@/hooks/use-naming";
 import { useShownReference } from "@/hooks/use-shown-reference";
 import {
@@ -256,26 +262,31 @@ function Status({ reading }: { reading: StatusReading }) {
 
 /**
  * Opens the AI summaries of a Merge Request, and shows from the row whether
- * there is one to read: nothing yet, one that is current, or one written
- * before the latest commits.
+ * there is one to read: nothing yet, one being written, one that is
+ * current, or one written before the latest commits.
  */
 function SummaryButton({
   mergeRequest,
   state,
+  writing,
   onOpen,
 }: {
   mergeRequest: MergeRequest;
   state: MergeRequestSummaryState | undefined;
+  /** A summary is being written now, wherever it was asked for. */
+  writing: boolean;
   onOpen: () => void;
 }) {
   const naming = useNaming();
   const reference = useShownReference()(mergeRequest.reference);
   const behind = state?.latest.outdated === true;
-  const said = !state
-    ? "Summarise with AI"
-    : `Summarised ${timeAgo(state.latest.createdAt)} by ${naming(state.latest.ranBy)}${
-        behind ? ", before the latest commits" : ". Nothing was pushed since"
-      }.`;
+  const said = writing
+    ? "A summary is being written. Open it to watch."
+    : !state
+      ? "Summarise with AI"
+      : `Summarised ${timeAgo(state.latest.createdAt)} by ${naming(state.latest.ranBy)}${
+          behind ? ", before the latest commits" : ". Nothing was pushed since"
+        }.`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -295,7 +306,7 @@ function SummaryButton({
           />
         }
       >
-        <SparklesIcon aria-hidden />
+        {writing ? <Spinner aria-hidden /> : <SparklesIcon aria-hidden />}
         {state ? (
           // How many summaries there are, worn like an unread count.
           <span
@@ -372,6 +383,7 @@ export function MergeRequestTable<Key extends string>({
   const ai = useAiStatus();
   const withAi = ai.data?.configured === true;
   const summaries = useMergeRequestSummaries(withAi);
+  const beingSummarised = useWritingsUnderWay("merge_request_summary");
   const [panel, setPanel] = useState<PanelRequest | null>(null);
   const show = (mergeRequest: MergeRequest, tab: PanelTab) => {
     setPanel({
@@ -539,6 +551,9 @@ export function MergeRequestTable<Key extends string>({
                         <SummaryButton
                           mergeRequest={mergeRequest}
                           state={summaries.data?.get(mergeRequest.reference)}
+                          writing={beingSummarised.has(
+                            summarySubject(mergeRequest)
+                          )}
                           onOpen={() => {
                             show(mergeRequest, "summary");
                           }}

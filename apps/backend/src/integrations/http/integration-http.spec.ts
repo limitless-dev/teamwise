@@ -229,6 +229,114 @@ describe("IntegrationHttp reading a picture", () => {
   });
 });
 
+describe("IntegrationHttp reading an answer piece by piece", () => {
+  const piece = z.object({ word: z.string() });
+
+  /** A body that arrives in the chunks given, however they cut the events. */
+  const events = (chunks: string[], status = 200) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(new TextEncoder().encode(chunk));
+          }
+          controller.close();
+        },
+      }),
+      { status, headers: { "content-type": "text/event-stream" } }
+    );
+
+  const read = async (response: Response) => {
+    const { client, calls } = http(() => response);
+    const answer = await client.stream({
+      method: "POST",
+      path: "/v1/chat",
+      body: { stream: true },
+      piece,
+      whole: schema,
+    });
+    return { answer, calls };
+  };
+
+  it("yields each event as it comes, wherever the network cut it, until the stream says it is done", async () => {
+    const { answer, calls } = await read(
+      events([
+        ': keep-alive\n\ndata: {"word":"on',
+        'e"}\n\ndata: {"word":"two"}\r\n\r\nda',
+        'ta: {"word":"three"}\n\ndata: [DONE]\n\ndata: {"word":"never"}\n\n',
+      ])
+    );
+
+    expect(calls[0]!.init.headers).toMatchObject({
+      Accept: "text/event-stream",
+      "PRIVATE-TOKEN": "t",
+    });
+    if (!answer.streamed) throw new Error("Expected a stream");
+    const words: string[] = [];
+    for await (const { word } of answer.pieces) words.push(word);
+    expect(words).toEqual(["one", "two", "three"]);
+  });
+
+  it("reads a system that answers all at once as the whole answer", async () => {
+    const { answer } = await read(json({ name: "whole" }));
+
+    expect(answer).toMatchObject({ streamed: false, data: { name: "whole" } });
+  });
+
+  it("refuses a piece that is not in the expected shape", async () => {
+    const { answer } = await read(events(['data: {"wrong":1}\n\n']));
+    if (!answer.streamed) throw new Error("Expected a stream");
+
+    const error = await failure(answer.pieces.next());
+    expect(error.kind).toBe("unexpected_shape");
+    expect(error.detail).toContain("word");
+  });
+
+  it("classifies a refusal before the first piece like any other", async () => {
+    const error = await failure(read(json({ message: "no" }, 429)));
+
+    expect(error.kind).toBe("rate_limited");
+  });
+
+  it("fails as a timeout when the system goes quiet in the middle of its answer", async () => {
+    const client = new IntegrationHttp({
+      system: "llm",
+      baseUrl: "https://llm.test",
+      authHeaders: { Authorization: "Bearer k" },
+      timeoutMs: 1000,
+      fetch: ((_input: unknown, init?: RequestInit) =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode('data: {"word":"one"}\n\n')
+                );
+                // Nothing more ever comes; only giving up ends the read.
+                init?.signal?.addEventListener("abort", () => {
+                  controller.error(init.signal!.reason);
+                });
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } }
+          )
+        )) as typeof fetch,
+    });
+    const answer = await client.stream({
+      path: "/v1/chat",
+      piece,
+      whole: schema,
+      quietMs: 40,
+    });
+    if (!answer.streamed) throw new Error("Expected a stream");
+
+    expect((await answer.pieces.next()).value).toEqual({ word: "one" });
+    const error = await failure(answer.pieces.next());
+    expect(error.kind).toBe("timeout");
+    expect(error.message).toContain("in the middle of its answer");
+  });
+});
+
 describe("pathBelow", () => {
   it.each([
     [

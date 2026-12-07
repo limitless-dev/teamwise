@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SparklesIcon } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -25,7 +26,6 @@ import {
   Textarea,
 } from "@teamwise/ui";
 
-import { errorMessage } from "@/lib/api/client";
 import { applyServerError } from "@/lib/form";
 import { useAiStatus } from "@/hooks/api/use-ai";
 import {
@@ -33,6 +33,8 @@ import {
   useDraftFindingIssue,
   useFindingIssueOptions,
 } from "@/hooks/api/use-insights";
+import { useTaking } from "@/hooks/api/use-writings";
+import { WritingProgress } from "@/components/ai/writing-progress";
 import { FormError, FormField } from "@/components/form-field";
 import { QueryError } from "@/components/layout/query-error";
 
@@ -52,7 +54,8 @@ function IssueForm({
   onDone: () => void;
 }) {
   const create = useCreateFindingIssue();
-  const draft = useDraftFindingIssue();
+  const draft = useDraftFindingIssue(options.key);
+  const [wordedBy, setWordedBy] = useState<string | null>(null);
   const ai = useAiStatus();
   const allowed = options.projects.filter((project) => project.mayCreate);
   const first = allowed[0] ?? options.projects[0];
@@ -65,6 +68,13 @@ function IssueForm({
       summary: options.draft.summary,
       description: options.draft.description,
     },
+  });
+  // Also one asked for before the dialog was closed and written since.
+  useTaking(draft.ended, ({ issue }) => {
+    if (!issue) return;
+    form.setValue("summary", issue.summary, { shouldDirty: true });
+    form.setValue("description", issue.description, { shouldDirty: true });
+    setWordedBy(issue.model);
   });
   const { errors } = form.formState;
   const projectKey = useWatch({ control: form.control, name: "projectKey" });
@@ -185,28 +195,30 @@ function IssueForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={draft.isPending}
+                disabled={draft.isWriting}
                 onClick={() => {
-                  draft.mutate(options.key, {
-                    onSuccess: (written) => {
-                      form.setValue("summary", written.summary, {
-                        shouldDirty: true,
-                      });
-                      form.setValue("description", written.description, {
-                        shouldDirty: true,
-                      });
-                    },
-                    onError: (error) => toast.error(errorMessage(error)),
-                  });
+                  draft.ask();
                 }}
               >
                 <SparklesIcon data-icon="inline-start" />
-                {draft.isPending ? "Writing…" : "Reword with AI"}
+                {draft.isWriting ? "Being written…" : "Reword with AI"}
               </Button>
-              {draft.data ? (
-                <span className="text-muted-foreground text-xs">
-                  Worded by {draft.data.model}. Check it before you send it.
+              {draft.isWriting ? null : draft.error ? (
+                <span role="alert" className="text-destructive text-xs">
+                  {draft.error}
                 </span>
+              ) : wordedBy ? (
+                <span className="text-muted-foreground text-xs">
+                  Worded by {wordedBy}. Check it before you send it.
+                </span>
+              ) : null}
+              {draft.isWriting ? (
+                <WritingProgress
+                  brief
+                  plain
+                  writing={draft.writing}
+                  className="basis-full gap-2"
+                />
               ) : null}
             </div>
           ) : null}

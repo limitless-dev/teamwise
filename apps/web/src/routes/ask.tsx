@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SendIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 
-import type { AiReference, AskMessage } from "@teamwise/contracts";
 import {
   Button,
   Empty,
@@ -11,21 +10,21 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Spinner,
   Textarea,
 } from "@teamwise/ui";
 
-import { errorMessage } from "@/lib/api/client";
 import { aiStatusQueryOptions, useAiStatus, useAsk } from "@/hooks/api/use-ai";
+import { useTaking } from "@/hooks/api/use-writings";
 import { AiText } from "@/components/ai/ai-text";
+import {
+  newConversation,
+  readConversation,
+  writeConversation,
+  type Conversation,
+  type Turn,
+} from "@/components/ai/conversation";
+import { WritingProgress } from "@/components/ai/writing-progress";
 import { Page } from "@/components/layout/page";
-
-type Turn = AskMessage & {
-  /** Only on answers: which model wrote it, what it looked up and names. */
-  model?: string;
-  consulted?: Array<string>;
-  references?: Array<AiReference>;
-};
 
 const SUGGESTIONS = [
   "What should I look at first today?",
@@ -36,38 +35,39 @@ const SUGGESTIONS = [
 
 function AskPage() {
   const status = useAiStatus();
-  const ask = useAsk();
-  const [turns, setTurns] = useState<Array<Turn>>([]);
+  // Kept by the browser tab, so leaving the page does not start it over.
+  const [conversation, setConversationState] =
+    useState<Conversation>(readConversation);
+  const { turns } = conversation;
+  const ask = useAsk(conversation.id);
   const [question, setQuestion] = useState("");
   const end = useRef<HTMLDivElement>(null);
 
+  const setConversation = (next: Conversation) => {
+    setConversationState(next);
+    writeConversation(next);
+  };
+  // The answer may have been written while the page was closed.
+  useTaking(ask.ended, ({ answer }) => {
+    if (!answer) return;
+    setConversation({
+      ...conversation,
+      turns: [...turns, { role: "assistant", ...answer }],
+    });
+  });
+
+  const written = ask.writing?.text.length ?? 0;
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [turns.length, ask.isPending]);
+  }, [turns.length, ask.isWriting, written]);
 
   const send = (text: string) => {
     const content = text.trim();
-    if (!content || ask.isPending) return;
+    if (!content || ask.isWriting) return;
     const next: Array<Turn> = [...turns, { role: "user", content }];
-    setTurns(next);
+    setConversation({ ...conversation, turns: next });
     setQuestion("");
-    ask.mutate(
-      next.map(({ role, content: said }) => ({ role, content: said })),
-      {
-        onSuccess: (answer) => {
-          setTurns((current) => [
-            ...current,
-            {
-              role: "assistant",
-              content: answer.content,
-              model: answer.model,
-              consulted: answer.consulted,
-              references: answer.references,
-            },
-          ]);
-        },
-      }
-    );
+    ask.ask(next.map(({ role, content: said }) => ({ role, content: said })));
   };
 
   if (status.data && !status.data.configured) {
@@ -102,10 +102,11 @@ function AskPage() {
         turns.length > 0 ? (
           <Button
             variant="outline"
-            disabled={ask.isPending}
+            disabled={ask.isWriting}
             onClick={() => {
-              setTurns([]);
-              ask.reset();
+              // A conversation of its own, so nothing said of the old one
+              // (an answer, a failure) is taken for this one's.
+              setConversation(newConversation());
             }}
           >
             <Trash2Icon data-icon="inline-start" />
@@ -166,18 +167,20 @@ function AskPage() {
               </li>
             )
           )}
-          {ask.isPending ? (
-            <li className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Spinner className="size-3.5" />
-              Reading what teamwise has collected…
+          {ask.isWriting ? (
+            <li className="max-w-prose pb-1">
+              <WritingProgress
+                writing={ask.writing}
+                starting="Reading what teamwise has collected"
+              />
             </li>
           ) : null}
         </ol>
       )}
 
-      {ask.isError ? (
+      {ask.error && !ask.isWriting ? (
         <p role="alert" className="text-destructive text-sm">
-          {errorMessage(ask.error)}
+          {ask.error}
         </p>
       ) : null}
 
@@ -204,7 +207,7 @@ function AskPage() {
             }
           }}
         />
-        <Button type="submit" disabled={!question.trim() || ask.isPending}>
+        <Button type="submit" disabled={!question.trim() || ask.isWriting}>
           <SendIcon data-icon="inline-start" />
           Ask
         </Button>

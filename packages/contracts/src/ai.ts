@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { timestampSchema } from "./common";
+import { findingIssueDraftSchema } from "./insights";
 import { actionTargetSchema } from "./issues";
 import { personRefSchema } from "./merge-requests";
 
@@ -130,8 +131,13 @@ export type AskMessage = z.infer<typeof askMessageSchema>;
 export const askInputSchema = z.object({
   /** The conversation so far, ending with the question being asked. */
   messages: z.array(askMessageSchema).min(1).max(30),
+  /**
+   * The web app's own name for the conversation, so the answer under way is
+   * found again by whoever comes back to it.
+   */
+  conversation: z.string().trim().min(1).max(64).default("only"),
 });
-export type AskInput = z.infer<typeof askInputSchema>;
+export type AskInput = z.input<typeof askInputSchema>;
 
 export const askAnswerSchema = z.object({
   /** Simple Markdown, as in a note. */
@@ -159,3 +165,65 @@ export const draftCommentSchema = z.object({
   model: z.string(),
 });
 export type DraftComment = z.infer<typeof draftCommentSchema>;
+
+// ── Writings: a model at work, watched ───────────────────────────────────────
+
+export const writingKindSchema = z.enum([
+  ...aiNoteKindSchema.options,
+  "ask",
+  "draft_comment",
+  "draft_finding_issue",
+]);
+export type WritingKind = z.infer<typeof writingKindSchema>;
+
+/** Something teamwise or the model did on the way to the text. */
+export const writingStepSchema = z.object({
+  /** In words for the screen, e.g. "glm-5.3 is thinking". */
+  label: z.string(),
+  at: timestampSchema,
+});
+export type WritingStep = z.infer<typeof writingStepSchema>;
+
+/**
+ * One asking of a model, from the click until the text is there or the model
+ * failed. It goes on in the backend whatever screen is open, so a screen
+ * that comes back to it finds it under way, and one asking of the same kind
+ * about the same subject is all there is at a time.
+ */
+export const writingSchema = z.object({
+  id: z.string(),
+  kind: writingKindSchema,
+  /**
+   * What it is about, as the web app can name it before anything is read:
+   * a Project, Repository or Member id, "<GitLab project id>!<iid>" for a
+   * Merge Request, an issue key, a Finding's key, a conversation.
+   */
+  subject: z.string(),
+  status: z.enum(["writing", "done", "failed"]),
+  startedAt: timestampSchema,
+  endedAt: timestampSchema.nullable(),
+  /** Null until teamwise knows which model it is asking. */
+  model: z.string().nullable(),
+  /** What was done so far, in order; the last one is under way. */
+  steps: z.array(writingStepSchema),
+  /** The end of what the model thought before answering, when it says. */
+  thinking: z.string(),
+  /** The answer as far as it is written. */
+  text: z.string(),
+  /** Why it failed, in words for the screen. */
+  error: z.string().nullable(),
+  /** What came of it, by kind: a note, an answer, or a draft. */
+  note: aiNoteSchema.nullable(),
+  answer: askAnswerSchema.nullable(),
+  comment: draftCommentSchema.nullable(),
+  issue: findingIssueDraftSchema.nullable(),
+});
+export type Writing = z.infer<typeof writingSchema>;
+
+/** What asking for a text answers with: the Writing that will produce it. */
+export const writingResponseSchema = z.object({ writing: writingSchema });
+export type WritingResponse = z.infer<typeof writingResponseSchema>;
+
+/** Every Writing under way, and those that ended lately. */
+export const writingsSchema = z.object({ writings: z.array(writingSchema) });
+export type Writings = z.infer<typeof writingsSchema>;

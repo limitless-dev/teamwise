@@ -9,9 +9,7 @@ import type {
   ActionLogEntry,
   AiNote,
   AiStatus,
-  AskAnswer,
   AttentionView,
-  DraftComment,
   EnvironmentMerge,
   EnvironmentsView,
   JiraBulkOptions,
@@ -33,6 +31,9 @@ import type {
   TimelineView,
   VulnerabilitiesView,
   WorkloadView,
+  Writing,
+  WritingResponse,
+  Writings,
 } from "@teamwise/contracts";
 import { STANDARD_FLOW } from "@teamwise/contracts";
 
@@ -65,6 +66,13 @@ describe("Dashboards, actions and AI", () => {
     };
   }
   const get = async <T>(path: string) => (await call<T>("GET", path)).body;
+  /** Asks for a text and waits, as a screen would, until it is written. */
+  async function written(path: string, body?: unknown): Promise<Writing> {
+    const asked = await call<WritingResponse>("POST", path, body);
+    expect(asked.status).toBe(202);
+    return (await get<WritingResponse>(`/ai/writings/${asked.body.writing.id}`))
+      .writing;
+  }
   const refresh = async () =>
     (await call<RefreshStatus>("POST", "/refresh", {})).body;
 
@@ -1330,12 +1338,12 @@ describe("Dashboards, actions and AI", () => {
     const runsPath = "/ai/merge-request-summaries/102/204";
     const summarise = async (regenerate = false) =>
       (
-        await call<{ note: AiNote }>("POST", "/ai/merge-request-summary", {
+        await written("/ai/merge-request-summary", {
           gitlabProjectId: 102,
           iid: 204,
           regenerate,
         })
-      ).body.note;
+      ).note!;
     const stateOf = async () =>
       (
         await get<MergeRequestSummaryStates>("/ai/merge-request-summaries")
@@ -1408,13 +1416,18 @@ describe("Dashboards, actions and AI", () => {
     ).toBeNull();
 
     await refresh();
-    const written = await call<{ note: AiNote }>("POST", "/ai/briefing");
-    expect(written.body.note.content).toContain(
-      "Simulated answer from glm-5.3"
-    );
+    const briefing = await written("/ai/briefing");
+    expect(briefing).toMatchObject({
+      kind: "briefing",
+      subject: "daily",
+      status: "done",
+      model: "glm-5.3",
+    });
+    const note = briefing.note!;
+    expect(note.content).toContain("Simulated answer from glm-5.3");
     // What the text names and teamwise has collected can be opened.
-    const [named] = written.body.note.references;
-    expect(written.body.note.content).toContain(named!.text);
+    const [named] = note.references;
+    expect(note.content).toContain(named!.text);
     expect(named!.url).toMatch(/^https?:\/\//);
     expect((await get<{ note: AiNote }>("/ai/briefing")).note).toMatchObject({
       outdated: false,
@@ -1438,15 +1451,18 @@ describe("Dashboards, actions and AI", () => {
     const settings = await get<Settings>("/settings");
     await call("PUT", "/settings", { ...settings, aiModel: "glm-5.3-mini" });
 
-    const summary = await call<{ note: AiNote }>(
-      "POST",
-      "/ai/merge-request-summary",
-      { gitlabProjectId: 101, iid: 318 }
-    );
-    expect(summary.body.note).toMatchObject({
+    const summary = await written("/ai/merge-request-summary", {
+      gitlabProjectId: 101,
+      iid: 318,
+    });
+    expect(summary.note).toMatchObject({
       subject: "atlas/backend!318",
       model: "glm-5.3-mini",
     });
+    // The gateway will not stream this model, so it was asked the plain
+    // way: the note is written all the same, with nothing to watch arrive.
+    expect(summary.steps.at(-1)!.label).toBe("Waiting for glm-5.3-mini");
+    expect(summary.text).toBe("");
     await call("DELETE", "/settings");
   });
 
@@ -1459,19 +1475,34 @@ describe("Dashboards, actions and AI", () => {
     try {
       // The usual room for a note is spent on thinking, so the first answer
       // comes back empty; teamwise asks again with more.
-      const written = await call<{ note: AiNote }>("POST", "/ai/briefing");
-      expect(written.body.note.content).toContain(
+      const briefing = await written("/ai/briefing");
+      expect(briefing.note!.content).toContain(
         "Simulated answer from glm-5.3-thinking"
       );
+      // What it went through on the way is told: it thought, ran out of
+      // room, was given more, thought again and wrote.
+      const steps = briefing.steps.map(({ label }) => label);
+      expect(steps).toEqual([
+        "Reading what teamwise has collected",
+        "Waiting for glm-5.3-thinking",
+        "glm-5.3-thinking is thinking",
+        "Giving glm-5.3-thinking more room for its answer",
+        "Waiting for glm-5.3-thinking",
+        "glm-5.3-thinking is thinking",
+        "glm-5.3-thinking is writing",
+      ]);
+      expect(briefing.thinking).toContain("Nothing here may be invented");
+      // The text it watched arrive is the note that was kept.
+      expect(briefing.text).toBe(briefing.note!.content);
 
       // So does a question, which looks data up between its answers.
-      const answer = await call<AskAnswer>("POST", "/ai/ask", {
+      const { answer } = await written("/ai/ask", {
         messages: [{ role: "user", content: "What is blocked?" }],
       });
-      expect(answer.body.content).toContain(
+      expect(answer!.content).toContain(
         "Simulated answer from glm-5.3-thinking"
       );
-      expect(answer.body.consulted.length).toBeGreaterThan(0);
+      expect(answer!.consulted.length).toBeGreaterThan(0);
     } finally {
       await call("DELETE", "/settings");
     }
@@ -1480,12 +1511,12 @@ describe("Dashboards, actions and AI", () => {
   it("sizes a Merge Request review to what the chosen model can read", async () => {
     const review = async () =>
       (
-        await call<{ note: AiNote }>("POST", "/ai/merge-request-summary", {
+        await written("/ai/merge-request-summary", {
           gitlabProjectId: 101,
           iid: 311,
           regenerate: true,
         })
-      ).body.note;
+      ).note!;
     const sent = (note: AiNote) =>
       Number(/from the (\d+) characters/.exec(note.content)![1]);
 
@@ -1525,24 +1556,129 @@ describe("Dashboards, actions and AI", () => {
   });
 
   it("answers a question after letting the model look data up", async () => {
-    const answer = await call<AskAnswer>("POST", "/ai/ask", {
+    const asked = await written("/ai/ask", {
       messages: [{ role: "user", content: "What is waiting to reach stage?" }],
+      conversation: "a-conversation",
     });
-    expect(answer.status).toBe(201);
-    expect(answer.body.consulted).toEqual(["Needs my attention"]);
-    expect(answer.body.content).toContain("looked up 1 data set");
-    expect(answer.body.references.length).toBeGreaterThan(0);
+    expect(asked).toMatchObject({ kind: "ask", subject: "a-conversation" });
+    const answer = asked.answer!;
+    expect(answer.consulted).toEqual(["Needs my attention"]);
+    expect(answer.content).toContain("looked up 1 data set");
+    expect(answer.references.length).toBeGreaterThan(0);
+    // The lookup is one of the steps, and only the answer is the text.
+    expect(asked.steps.map(({ label }) => label)).toContain(
+      "Looking at Needs my attention"
+    );
+    expect(asked.text).toBe(answer.content);
+  });
+
+  it("goes on writing whoever is watching, tells those who are, and is asked once at a time", async () => {
+    // A screen that is open hears of every Writing as it moves.
+    const watching = new AbortController();
+    const stream = await fetch(`${base}/ai/writings/events`, {
+      signal: watching.signal,
+    });
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    const heard: Writing[] = [];
+    const reader = stream
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    const listening = (async () => {
+      let pending = "";
+      for (;;) {
+        const { value, done } = await reader.read().catch(() => ({
+          value: undefined,
+          done: true,
+        }));
+        if (done) return;
+        pending += value;
+        const events = pending.split("\n\n");
+        pending = events.pop()!;
+        for (const event of events) {
+          const data = /^data: (.+)$/m.exec(event)?.[1];
+          if (!data || !/^event: writing$/m.test(event)) continue;
+          heard.push((JSON.parse(data) as WritingResponse).writing);
+        }
+      }
+    })();
+
+    // Two clicks, or two screens: one Writing.
+    const [first, second] = await Promise.all([
+      call<WritingResponse>("POST", "/ai/briefing"),
+      call<WritingResponse>("POST", "/ai/briefing"),
+    ]);
+    expect(first.body.writing.status).toBe("writing");
+    expect(second.body.writing.id).toBe(first.body.writing.id);
+    const { id } = first.body.writing;
+
+    // Nobody waits on the request that asked; whoever comes by finds it.
+    expect(
+      (await get<Writings>("/ai/writings")).writings.map(
+        (writing) => writing.id
+      )
+    ).toContain(id);
+    const ended = (await get<WritingResponse>(`/ai/writings/${id}`)).writing;
+    expect(ended).toMatchObject({ status: "done", error: null });
+    expect((await get<{ note: AiNote }>("/ai/briefing")).note.id).toBe(
+      ended.note!.id
+    );
+
+    // The watcher saw it start, saw the text grow, and saw it end.
+    await expect
+      .poll(() => heard.some((w) => w.id === id && w.status === "done"))
+      .toBe(true);
+    watching.abort();
+    await listening;
+    const mine = heard.filter((writing) => writing.id === id);
+    expect(mine[0]).toMatchObject({ status: "writing", text: "" });
+    const lengths = mine.map(({ text }) => text.length);
+    expect(lengths).toEqual([...lengths].sort((a, b) => a - b));
+    expect(mine.at(-1)).toMatchObject({
+      status: "done",
+      note: { id: ended.note!.id },
+    });
+
+    // Once its text was taken it is let go of.
+    expect((await call("DELETE", `/ai/writings/${id}`)).status).toBe(204);
+    expect(
+      (await get<Writings>("/ai/writings")).writings.map(
+        (writing) => writing.id
+      )
+    ).not.toContain(id);
+    expect((await call("GET", `/ai/writings/${id}`)).status).toBe(404);
+  });
+
+  it("says why a Writing failed, to whoever comes back to it", async () => {
+    const failed = await written("/ai/merge-request-summary", {
+      gitlabProjectId: 101,
+      iid: 99999,
+    });
+    expect(failed).toMatchObject({
+      status: "failed",
+      note: null,
+      error: "GitLab has nothing at this address.",
+    });
+    expect(failed.endedAt).not.toBeNull();
+    // It is still told of, until it is asked for again.
+    expect(
+      (await get<Writings>("/ai/writings")).writings.find(
+        (writing) => writing.id === failed.id
+      )
+    ).toMatchObject({ status: "failed" });
   });
 
   it("drafts a comment without sending anything", async () => {
     const before = (await get<ActionLogEntry[]>("/actions/log")).length;
-    const draft = await call<DraftComment>("POST", "/ai/draft-comment", {
+    const draft = await written("/ai/draft-comment", {
       target: { type: "jira_issue", issueKey: "ATLAS-151" },
       intent: "Ask Omar what is blocking the credential rotation.",
     });
 
-    expect(draft.status).toBe(201);
-    expect(draft.body.body).toContain("Ask Omar what is blocking");
+    expect(draft).toMatchObject({
+      kind: "draft_comment",
+      subject: "ATLAS-151",
+    });
+    expect(draft.comment!.body).toContain("Ask Omar what is blocking");
     expect(await get<ActionLogEntry[]>("/actions/log")).toHaveLength(before);
   });
 });

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { CornerDownRightIcon } from "lucide-react";
 
 import type { AiReference, Sprint, SprintIssue } from "@teamwise/contracts";
-import { cn, Skeleton } from "@teamwise/ui";
+import { cn } from "@teamwise/ui";
 
 import { formatDate, plural, timeAgo } from "@/lib/format";
 import {
@@ -327,35 +327,6 @@ export function RiskRegister({
           className="text-paragraph mt-5 max-w-[68ch]"
         />
       ) : null}
-    </div>
-  );
-}
-
-/** The register's outline, shown while a model is writing it. */
-export function RiskRegisterSkeleton() {
-  return (
-    <div className="@container/risks" aria-hidden>
-      <div className="max-w-[52ch] space-y-2.5">
-        <Skeleton className="h-6 w-full" />
-        <Skeleton className="h-6 w-3/5" />
-      </div>
-      <div className="mt-6 mb-4 border-b pb-2">
-        <Skeleton className="h-4 w-40" />
-      </div>
-      {[0, 1, 2].map((row) => (
-        <div key={row} className={cn(ROW, "pb-7 last:pb-0")}>
-          <Skeleton className="size-7 rounded-full" />
-          <div className="space-y-2 pt-1">
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-4 w-full max-w-[68ch]" />
-            <Skeleton className="h-4 w-2/3 max-w-[44ch]" />
-          </div>
-          <div className="ms-3 hidden space-y-2 border-s ps-6 pt-1 @3xl/risks:block">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

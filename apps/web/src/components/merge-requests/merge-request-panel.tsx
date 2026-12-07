@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   CircleCheckIcon,
   ExternalLinkIcon,
@@ -51,6 +51,7 @@ import { useMergeRequestComments } from "@/hooks/api/use-merge-requests";
 import { useNaming } from "@/hooks/use-naming";
 import { useShownReference } from "@/hooks/use-shown-reference";
 import { AiNoteText } from "@/components/ai/ai-note";
+import { WritingProgress } from "@/components/ai/writing-progress";
 import { QueryError } from "@/components/layout/query-error";
 
 export type PanelTab = "comments" | "summary";
@@ -232,31 +233,28 @@ function Summaries({
 }) {
   const { gitlabProjectId, iid } = target;
   const runs = useMergeRequestSummaryRuns(target);
-  const summarise = useSummariseMergeRequest();
+  const summarise = useSummariseMergeRequest(target);
   const naming = useNaming();
   /** The run being read; null follows the latest. */
   const [picked, setPicked] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const { mutate } = summarise;
   const write = (regenerate: boolean) => {
-    mutate(
-      { gitlabProjectId, iid, regenerate },
-      {
-        onSuccess: () => {
-          setPicked(null);
-        },
-      }
-    );
+    // The one about to be written is the one to read when it is there.
+    setPicked(null);
+    summarise.ask(regenerate);
   };
 
   const none = runs.data?.length === 0;
   const started = useRef(false);
+  const start = useEffectEvent(() => {
+    summarise.ask(false);
+  });
   useEffect(() => {
     if (!autoStart || !none || started.current) return;
     started.current = true;
-    mutate({ gitlabProjectId, iid });
-  }, [autoStart, none, mutate, gitlabProjectId, iid]);
+    start();
+  }, [autoStart, none, gitlabProjectId, iid]);
 
   if (runs.isError) {
     return (
@@ -269,18 +267,17 @@ function Summaries({
   }
   if (!runs.data) return <Lines />;
 
-  const writing = summarise.isPending ? (
-    <div className="space-y-3" role="status">
-      <p className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
-        <SparklesIcon aria-hidden className="text-tertiary size-4" />
-        Reading the changes and writing a summary…
-      </p>
-      <Lines />
-    </div>
+  // It goes on if the panel is closed, and is found here when it is opened
+  // again; whoever opens it meanwhile on this copy of teamwise sees it too.
+  const writing = summarise.isWriting ? (
+    <WritingProgress
+      writing={summarise.writing}
+      starting="Asking for a summary"
+    />
   ) : null;
-  const failed = summarise.isError ? (
+  const failed = summarise.error ? (
     <QueryError
-      error={summarise.error}
+      error={new Error(summarise.error)}
       title="The summary could not be written"
       onRetry={() => {
         write(false);

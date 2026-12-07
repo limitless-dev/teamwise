@@ -1,16 +1,9 @@
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import type {
   AiNote,
   AiStatus,
-  AskAnswer,
   AskMessage,
-  DraftComment,
   DraftCommentInput,
   MergeRequestSummaryRuns,
   MergeRequestSummaryStates,
@@ -18,7 +11,13 @@ import type {
 
 import { apiClient } from "@/lib/api/client";
 
-const AI_KEY = ["ai"] as const;
+import {
+  AI_KEY,
+  noteKey,
+  SUMMARIES_KEY,
+  summaryRunsKey,
+  useAsking,
+} from "./use-writings";
 
 export const aiStatusQueryOptions = () =>
   queryOptions({
@@ -31,50 +30,32 @@ export const useAiStatus = () => useQuery(aiStatusQueryOptions());
 
 type NoteResponse = { note: AiNote | null };
 
-const briefingKey = [...AI_KEY, "briefing"] as const;
-const risksKey = (projectId: string) =>
-  [...AI_KEY, "sprint-risks", projectId] as const;
+// Reading a note never calls the model. Asking for one (the `useWrite…`
+// hooks) starts a Writing in the backend and follows it: see `useAsking`.
 
-/** The briefing last written. Reading it never calls the model. */
+/** The briefing last written. */
 export const useBriefing = () =>
   useQuery({
-    queryKey: briefingKey,
+    queryKey: noteKey("briefing", "daily"),
     queryFn: async () =>
       (await apiClient.get<NoteResponse>("/ai/briefing")).data.note,
   });
 
-export function useWriteBriefing() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (await apiClient.post<NoteResponse>("/ai/briefing")).data.note,
-    onSuccess: (note) => {
-      queryClient.setQueryData(briefingKey, note);
-    },
-  });
-}
+export const useWriteBriefing = () =>
+  useAsking("briefing", "daily", "/ai/briefing", () => undefined);
 
 export const useSprintRisks = (projectId: string) =>
   useQuery({
-    queryKey: risksKey(projectId),
+    queryKey: noteKey("sprint_risks", projectId),
     queryFn: async () =>
       (await apiClient.get<NoteResponse>(`/ai/sprint-risks/${projectId}`)).data
         .note,
   });
 
-export function useWriteSprintRisks(projectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (await apiClient.post<NoteResponse>("/ai/sprint-risks", { projectId }))
-        .data.note,
-    onSuccess: (note) => {
-      queryClient.setQueryData(risksKey(projectId), note);
-    },
-  });
-}
-
-const summariesKey = [...AI_KEY, "merge-request-summaries"] as const;
+export const useWriteSprintRisks = (projectId: string) =>
+  useAsking("sprint_risks", projectId, "/ai/sprint-risks", () => ({
+    projectId,
+  }));
 
 const byReference = ({ summaries }: MergeRequestSummaryStates) =>
   new Map(summaries.map((summary) => [summary.reference, summary]));
@@ -87,7 +68,7 @@ const byReference = ({ summaries }: MergeRequestSummaryStates) =>
  */
 export const useMergeRequestSummaries = (enabled = true) =>
   useQuery({
-    queryKey: [...summariesKey, "all"],
+    queryKey: [...SUMMARIES_KEY, "all"],
     queryFn: async () =>
       (
         await apiClient.get<MergeRequestSummaryStates>(
@@ -102,17 +83,21 @@ export const useMergeRequestSummaries = (enabled = true) =>
 
 type SummaryTarget = { gitlabProjectId: number; iid: number };
 
+/** A Merge Request as a Writing names it. */
+export const summarySubject = ({ gitlabProjectId, iid }: SummaryTarget) =>
+  `${gitlabProjectId}!${iid}`;
+
 /** Every summary kept of one Merge Request, the newest first. */
 export const useMergeRequestSummaryRuns = (
-  { gitlabProjectId, iid }: SummaryTarget,
+  target: SummaryTarget,
   enabled = true
 ) =>
   useQuery({
-    queryKey: [...summariesKey, gitlabProjectId, iid],
+    queryKey: summaryRunsKey(summarySubject(target)),
     queryFn: async () =>
       (
         await apiClient.get<MergeRequestSummaryRuns>(
-          `/ai/merge-request-summaries/${gitlabProjectId}/${iid}`
+          `/ai/merge-request-summaries/${target.gitlabProjectId}/${target.iid}`
         )
       ).data.runs,
     enabled,
@@ -120,95 +105,74 @@ export const useMergeRequestSummaryRuns = (
 
 /**
  * Has the model summarise a Merge Request. Without `regenerate` the backend
- * returns the latest summary when the changes are the ones it was written
+ * ends with the latest summary when the changes are the ones it was written
  * from, so the model is only asked when there is something new to read.
  */
-export function useSummariseMergeRequest() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: SummaryTarget & { regenerate?: boolean }) =>
-      (
-        await apiClient.post<{ note: AiNote }>(
-          "/ai/merge-request-summary",
-          input
-        )
-      ).data.note,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: summariesKey }),
-  });
-}
+export const useSummariseMergeRequest = ({
+  gitlabProjectId,
+  iid,
+}: SummaryTarget) =>
+  useAsking(
+    "merge_request_summary",
+    summarySubject({ gitlabProjectId, iid }),
+    "/ai/merge-request-summary",
+    (regenerate: boolean) => ({ gitlabProjectId, iid, regenerate })
+  );
 
-export const useAsk = () =>
-  useMutation({
-    mutationFn: async (messages: Array<AskMessage>) =>
-      (await apiClient.post<AskAnswer>("/ai/ask", { messages })).data,
-  });
+/**
+ * An answer to the conversation so far. It is kept nowhere but in the
+ * Writing, so whoever asked takes it from there (`useTaking`).
+ */
+export const useAsk = (conversation: string) =>
+  useAsking("ask", conversation, "/ai/ask", (messages: Array<AskMessage>) => ({
+    messages,
+    conversation,
+  }));
 
-export const useDraftComment = () =>
-  useMutation({
-    mutationFn: async (input: DraftCommentInput) =>
-      (await apiClient.post<DraftComment>("/ai/draft-comment", input)).data,
-  });
+/** A draft comment on an issue or a Merge Request, taken like an answer. */
+export const useDraftComment = (target: DraftCommentInput["target"]) =>
+  useAsking(
+    "draft_comment",
+    target.type === "jira_issue" ? target.issueKey : target.reference,
+    "/ai/draft-comment",
+    (intent: string) => ({ target, intent })
+  );
 
-const debtOrderKey = (repositoryId: string) =>
-  [...AI_KEY, "debt-order", repositoryId] as const;
-
-/** A model's order of a Repository's Findings. Reading it never calls the model. */
+/** A model's order of a Repository's Findings. */
 export const useDebtOrder = (repositoryId: string, enabled = true) =>
   useQuery({
-    queryKey: debtOrderKey(repositoryId),
+    queryKey: noteKey("debt_order", repositoryId),
     queryFn: async () =>
       (await apiClient.get<NoteResponse>(`/ai/debt-order/${repositoryId}`)).data
         .note,
     enabled,
   });
 
-export function useWriteDebtOrder(repositoryId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (await apiClient.post<NoteResponse>("/ai/debt-order", { repositoryId }))
-        .data.note,
-    onSuccess: (note) => {
-      queryClient.setQueryData(debtOrderKey(repositoryId), note);
-    },
-  });
-}
+export const useWriteDebtOrder = (repositoryId: string) =>
+  useAsking("debt_order", repositoryId, "/ai/debt-order", () => ({
+    repositoryId,
+  }));
 
-const handoverKey = (memberId: string) =>
-  [...AI_KEY, "handover", memberId] as const;
-
-/** The handover plan last written for a Member. Reading it never calls the model. */
+/** The handover plan last written for a Member. */
 export const useHandover = (memberId: string, enabled = true) =>
   useQuery({
-    queryKey: handoverKey(memberId),
+    queryKey: noteKey("handover", memberId),
     queryFn: async () =>
       (await apiClient.get<NoteResponse>(`/ai/handover/${memberId}`)).data.note,
     enabled,
   });
 
-export function useWriteHandover(memberId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (await apiClient.post<NoteResponse>("/ai/handover", { memberId })).data
-        .note,
-    onSuccess: (note) => {
-      queryClient.setQueryData(handoverKey(memberId), note);
-    },
-  });
-}
+export const useWriteHandover = (memberId: string) =>
+  useAsking("handover", memberId, "/ai/handover", () => ({ memberId }));
 
-const onboardingKey = (repositoryId: string, area: string) =>
-  [...AI_KEY, "onboarding", repositoryId, area] as const;
-
-/** The guide last written to an Area. Reading it never calls the model. */
+/** The guide last written to an Area. */
 export const useOnboarding = (
   repositoryId: string,
   area: string,
   enabled = true
 ) =>
   useQuery({
-    queryKey: onboardingKey(repositoryId, area),
+    queryKey: noteKey("onboarding", `${repositoryId}:${area}`),
     queryFn: async () =>
       (
         await apiClient.get<NoteResponse>(`/ai/onboarding/${repositoryId}`, {
@@ -218,18 +182,8 @@ export const useOnboarding = (
     enabled,
   });
 
-export function useWriteOnboarding(repositoryId: string, area: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (
-        await apiClient.post<NoteResponse>("/ai/onboarding", {
-          repositoryId,
-          area,
-        })
-      ).data.note,
-    onSuccess: (note) => {
-      queryClient.setQueryData(onboardingKey(repositoryId, area), note);
-    },
-  });
-}
+export const useWriteOnboarding = (repositoryId: string, area: string) =>
+  useAsking("onboarding", `${repositoryId}:${area}`, "/ai/onboarding", () => ({
+    repositoryId,
+    area,
+  }));

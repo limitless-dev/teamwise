@@ -2,16 +2,22 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
   HttpException,
   HttpStatus,
+  Inject,
+  Optional,
   Post,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { FastifyReply } from "fastify";
 
+import type { AppConfig } from "../config/config";
+import { APP_CONFIG } from "../config/config.module";
 import {
   SIM_LLM_MODELS,
   SIM_LLM_THINKING,
+  SIM_LLM_UNSTREAMED,
   SIM_LLM_WINDOWS,
 } from "./fixtures/world";
 import { SimTokenGuard } from "./sim-token.guard";
@@ -19,9 +25,34 @@ import { SimTokenGuard } from "./sim-token.guard";
 type ChatBody = {
   model?: string;
   max_tokens?: number;
+  stream?: boolean;
   messages?: Array<{ role: string; content?: string | null }>;
   tools?: Array<{ function?: { name?: string } }>;
 };
+
+/** How long the simulator waits between two pieces of a streamed answer. */
+const PACE_MS = 45;
+/** What a simulated model that thinks first thinks, a piece at a time. */
+const THOUGHTS = [
+  "The lead wants the bottom line first, ",
+  "so the opening sentence has to carry it. ",
+  "Going through what teamwise sent: ",
+  "the lines that say something is wrong come first, ",
+  "then whatever is only waiting. ",
+  "Nothing here may be invented, ",
+  "so anything the context does not say is left out. ",
+  "Grouping what is left under the headings asked for. ",
+];
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A text in pieces of a few words, the way a model's answer arrives. */
+function inPieces(text: string): string[] {
+  return text.match(/(?:\s*\S+){1,3}\s*/g) ?? (text ? [text] : []);
+}
+
+type Answer = { message: Record<string, unknown>; finish: string };
 
 const listLines = (text: string) =>
   text
@@ -101,21 +132,97 @@ function echoed(system: string, context: string): string[] {
 /**
  * Simulated OpenAI-compatible LLM gateway. It cannot think: it shows that
  * the request reached a model and echoes a little of what it was sent, and
- * it asks for one tool call first so the tool loop is exercised.
+ * it asks for one tool call first so the tool loop is exercised. Asked to
+ * stream, it sends the same answer a few words at a time, with a model that
+ * thinks first thinking aloud before it.
  */
 @Controller("sim/llm/v1")
 @UseGuards(new SimTokenGuard("llm"))
 export class SimLlmController {
+  /** Only the app someone is looking at paces an answer; tests do not wait. */
+  private readonly paceMs: number;
+
+  constructor(@Optional() @Inject(APP_CONFIG) config?: AppConfig) {
+    this.paceMs = config && config.app.nodeEnv !== "test" ? PACE_MS : 0;
+  }
+
   @Get("models")
   models() {
     return { object: "list", data: SIM_LLM_MODELS };
   }
 
   @Post("chat/completions")
-  @HttpCode(200)
-  chat(@Body() body: ChatBody) {
-    const messages = body.messages ?? [];
+  async chat(@Body() body: ChatBody, @Res() reply: FastifyReply) {
     const model = body.model ?? SIM_LLM_MODELS[0]!.id;
+    // Not every model behind a gateway can be watched while it writes.
+    if (body.stream && SIM_LLM_UNSTREAMED.has(model)) {
+      throw new HttpException(
+        {
+          error: {
+            message: `Streaming is not supported for ${model}.`,
+            type: "invalid_request_error",
+            code: "unsupported_parameter",
+          },
+        },
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    // A refusal is thrown before anything is sent, streamed or not.
+    const { message, finish } = this.answer(body, model);
+    const envelope = {
+      id: `chatcmpl-sim-${Date.now()}`,
+      created: Math.floor(Date.now() / 1000),
+      model,
+    };
+    if (!body.stream) {
+      return reply.status(200).send({
+        ...envelope,
+        object: "chat.completion",
+        choices: [{ index: 0, finish_reason: finish, message }],
+        usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+      });
+    }
+
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    const send = async (delta: Record<string, unknown>, ended?: string) => {
+      reply.raw.write(
+        `data: ${JSON.stringify({
+          ...envelope,
+          object: "chat.completion.chunk",
+          choices: [{ index: 0, delta, finish_reason: ended ?? null }],
+        })}\n\n`
+      );
+      if (this.paceMs > 0) await pause(this.paceMs);
+    };
+    await send({ role: "assistant" });
+    const thoughts = SIM_LLM_THINKING[model] !== undefined ? THOUGHTS : [];
+    for (const thought of thoughts) {
+      if (reply.raw.destroyed) return;
+      await send({ reasoning_content: thought });
+    }
+    const content = typeof message.content === "string" ? message.content : "";
+    for (const piece of inPieces(content)) {
+      if (reply.raw.destroyed) return;
+      await send({ content: piece });
+    }
+    if (Array.isArray(message.tool_calls)) {
+      await send({
+        tool_calls: (message.tool_calls as Array<Record<string, unknown>>).map(
+          (call, index) => ({ index, ...call })
+        ),
+      });
+    }
+    await send({}, finish);
+    reply.raw.end("data: [DONE]\n\n");
+  }
+
+  /** What the model says to a request, or the refusal a gateway throws. */
+  private answer(body: ChatBody, model: string): Answer {
+    const messages = body.messages ?? [];
     const toolResults = messages.filter((message) => message.role === "tool");
 
     // A real gateway refuses what its model cannot read at once, in these
@@ -141,12 +248,8 @@ export class SimLlmController {
     const firstTool = body.tools?.[0]?.function?.name;
 
     const reply = (message: Record<string, unknown>, finish: string) => ({
-      id: `chatcmpl-sim-${Date.now()}`,
-      object: "chat.completion",
-      created: Math.floor(Date.now() / 1000),
-      model,
-      choices: [{ index: 0, finish_reason: finish, message }],
-      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+      message,
+      finish,
     });
 
     // A model that thinks first spends the room for its answer on that, and

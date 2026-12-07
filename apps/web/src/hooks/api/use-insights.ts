@@ -11,7 +11,6 @@ import type {
   AuthorSorting,
   AuthorsView,
   DebtView,
-  FindingIssueDraft,
   FindingIssueInput,
   FindingIssueOptions,
   FindingIssueResult,
@@ -22,6 +21,7 @@ import type {
 import { apiClient } from "@/lib/api/client";
 import { ACTIONS_KEY } from "@/hooks/api/use-actions";
 import { DASHBOARDS_KEY } from "@/hooks/api/use-dashboards";
+import { useAsking } from "@/hooks/api/use-writings";
 
 // Under the dashboards' key: "Refresh now" re-reads these with the rest.
 const INSIGHTS_KEY = [...DASHBOARDS_KEY, "insights"] as const;
@@ -139,15 +139,11 @@ export function useCreateFindingIssue() {
   });
 }
 
-export const useDraftFindingIssue = () =>
-  useMutation({
-    mutationFn: async (key: string) =>
-      (
-        await apiClient.post<FindingIssueDraft>("/ai/draft-finding-issue", {
-          key,
-        })
-      ).data,
-  });
+/** A model's wording of the issue for a Finding, taken like an answer. */
+export const useDraftFindingIssue = (key: string) =>
+  useAsking("draft_finding_issue", key, "/ai/draft-finding-issue", () => ({
+    key,
+  }));
 
 /** Who knows which Area. With `without`, as if that Member had Left. */
 export const knowledgeQueryOptions = (without: string | null = null) =>

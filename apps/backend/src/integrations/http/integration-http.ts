@@ -29,6 +29,31 @@ export type IntegrationResponse<T> = {
   endpoint: string;
 };
 
+/**
+ * A call the system may answer piece by piece, as server-sent events, such as
+ * a model's answer while it is being written.
+ */
+export type IntegrationStreamRequest<Piece, Whole> = {
+  method?: "GET" | "POST";
+  path: string;
+  body?: unknown;
+  /** Each piece must match this, or the call fails as "unexpected_shape". */
+  piece: ZodType<Piece>;
+  /** What the system answers with when it does not stream after all. */
+  whole: ZodType<Whole>;
+  /** How long the system may say nothing before the call fails as a timeout. */
+  quietMs?: number;
+};
+
+export type IntegrationStream<Piece, Whole> = Pick<
+  IntegrationResponse<unknown>,
+  "httpStatus" | "headers" | "endpoint"
+> &
+  (
+    | { streamed: true; pieces: AsyncGenerator<Piece, void, void> }
+    | { streamed: false; data: Whole }
+  );
+
 /** A read of a picture rather than of JSON: its bytes are the data. */
 export type IntegrationImageRequest = {
   /** Path below the base URL, starting with a slash; may carry a query. */
@@ -147,7 +172,31 @@ export class IntegrationHttp {
     );
     const status = response.status;
 
-    const text = await response.text();
+    return {
+      data: this.shaped(await response.text(), request.schema, {
+        response,
+        fail,
+        name,
+      }),
+      httpStatus: status,
+      headers: response.headers,
+      endpoint,
+    };
+  }
+
+  /** The JSON in `text`, in the shape `schema` asks for, or a failure. */
+  private shaped<T>(
+    text: string,
+    schema: ZodType<T>,
+    {
+      response,
+      fail,
+      name,
+    }: Pick<Awaited<ReturnType<IntegrationHttp["send"]>>, "fail" | "name"> & {
+      response: Response;
+    }
+  ): T {
+    const status = response.status;
     let json: unknown;
     try {
       // A write often answers 204 with no body; that reads as null, which
@@ -163,7 +212,7 @@ export class IntegrationHttp {
       );
     }
 
-    const parsed = request.schema.safeParse(json);
+    const parsed = schema.safeParse(json);
     if (!parsed.success) {
       const problems = parsed.error.issues
         .slice(0, 8)
@@ -175,13 +224,122 @@ export class IntegrationHttp {
         { httpStatus: status, detail: problems }
       );
     }
+    return parsed.data;
+  }
 
-    return {
-      data: parsed.data,
-      httpStatus: status,
+  /**
+   * Sends a request the system may answer piece by piece (server-sent
+   * events), and answers with the pieces as they come, each checked against
+   * `piece`. A system that answers all at once instead is read as `whole`.
+   * There is no limit on the whole answer, only on how long the system may
+   * go quiet: a model writes for as long as it writes.
+   */
+  async stream<Piece, Whole>(
+    request: IntegrationStreamRequest<Piece, Whole>
+  ): Promise<IntegrationStream<Piece, Whole>> {
+    const quietMs = request.quietMs ?? this.options.timeoutMs;
+    const quiet = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        quiet.abort(new DOMException("quiet for too long", "TimeoutError"));
+      }, quietMs);
+    };
+    heard();
+
+    let sent: Awaited<ReturnType<IntegrationHttp["send"]>>;
+    try {
+      sent = await this.send(
+        { ...request, timeoutMs: quietMs },
+        "text/event-stream",
+        quiet.signal
+      );
+    } catch (error) {
+      clearTimeout(timer);
+      throw error;
+    }
+    const { response, endpoint, fail, name } = sent;
+    const about = {
+      httpStatus: response.status,
       headers: response.headers,
       endpoint,
     };
+
+    const type = response.headers.get("content-type") ?? "";
+    if (!type.includes("text/event-stream") || !response.body) {
+      try {
+        const text = await response.text();
+        return {
+          ...about,
+          streamed: false,
+          data: this.shaped(text, request.whole, sent),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const shaped = (data: string) => this.shaped(data, request.piece, sent);
+    const body = response.body;
+    async function* pieces(): AsyncGenerator<Piece, void, void> {
+      const decoder = new TextDecoder();
+      const reader = body.getReader();
+      let pending = "";
+      let data: string[] = [];
+      try {
+        for (;;) {
+          let chunk: Awaited<ReturnType<typeof reader.read>>;
+          try {
+            chunk = await reader.read();
+          } catch (error) {
+            const codes = errorCodes(error);
+            throw quiet.signal.aborted ||
+              codes.includes("TimeoutError") ||
+              codes.includes("AbortError")
+              ? fail(
+                  "timeout",
+                  `${name} stopped in the middle of its answer and said nothing for ${Math.round(quietMs / 1000)} seconds.`
+                )
+              : fail(
+                  "unreachable",
+                  `${name} broke off in the middle of its answer.`,
+                  {
+                    detail:
+                      error instanceof Error ? excerpt(error.message) : null,
+                  }
+                );
+          }
+          heard();
+          pending += decoder.decode(chunk.value, { stream: !chunk.done });
+          const lines = pending.split(/\r?\n/);
+          pending = chunk.done ? "" : lines.pop()!;
+          for (const line of lines) {
+            if (line.startsWith("data:")) {
+              data.push(line.slice(5).replace(/^ /, ""));
+              continue;
+            }
+            // An empty line ends an event; anything else (a comment, an
+            // event name, an id) carries nothing teamwise reads.
+            if (line !== "" || data.length === 0) continue;
+            const event = data.join("\n");
+            data = [];
+            // How an OpenAI-style stream says it has ended.
+            if (event.trim() === "[DONE]") return;
+            yield shaped(event);
+          }
+          if (chunk.done) {
+            const event = data.join("\n").trim();
+            if (event && event !== "[DONE]") yield shaped(event);
+            return;
+          }
+        }
+      } finally {
+        clearTimeout(timer);
+        await reader.cancel().catch(() => undefined);
+      }
+    }
+    return { ...about, streamed: true, pieces: pieces() };
   }
 
   /**
@@ -254,7 +412,9 @@ export class IntegrationHttp {
       IntegrationRequest<unknown>,
       "method" | "path" | "query" | "body" | "timeoutMs"
     >,
-    accept: string
+    accept: string,
+    /** In place of the timeout, for a call that decides itself when to stop. */
+    signal?: AbortSignal
   ) {
     const { system, baseUrl, authHeaders } = this.options;
     const timeoutMs = request.timeoutMs ?? this.options.timeoutMs;
@@ -304,7 +464,7 @@ export class IntegrationHttp {
           // A redirect from an API almost always leads to a login page, which
           // would otherwise come back as a misleading 200 full of HTML.
           redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: signal ?? AbortSignal.timeout(timeoutMs),
         }
       );
     } catch (error) {

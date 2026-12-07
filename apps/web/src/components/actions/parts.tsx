@@ -4,9 +4,10 @@ import { CircleAlertIcon, CircleCheckIcon, SparklesIcon } from "lucide-react";
 import type { ActionTarget, JiraBulkResult } from "@teamwise/contracts";
 import { Button, Input, Spinner } from "@teamwise/ui";
 
-import { errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { useAiStatus, useDraftComment } from "@/hooks/api/use-ai";
+import { useTaking } from "@/hooks/api/use-writings";
+import { WritingProgress } from "@/components/ai/writing-progress";
 
 /**
  * Shows exactly what is about to be sent to Jira or GitLab, and as whom.
@@ -122,7 +123,10 @@ export function Results({ results }: { results: JiraBulkResult["results"] }) {
 
 /**
  * Asks the model for a draft comment. The draft only fills the text box:
- * the lead reads it, changes it and sends it themselves.
+ * the lead reads it, changes it and sends it themselves. It is shown as it
+ * is written, and one asked for before the dialog was closed is found
+ * again, written or still under way, when the dialog opens on the same
+ * issue or Merge Request.
  */
 export function AiDraftHelper({
   target,
@@ -132,21 +136,20 @@ export function AiDraftHelper({
   onDraft: (body: string) => void;
 }) {
   const status = useAiStatus();
-  const draft = useDraftComment();
+  const draft = useDraftComment(target);
   const [intent, setIntent] = useState("");
+  const [draftedBy, setDraftedBy] = useState<string | null>(null);
+  useTaking(draft.ended, ({ comment }) => {
+    if (!comment) return;
+    onDraft(comment.body);
+    setDraftedBy(comment.model);
+  });
 
   if (!status.data?.configured) return null;
 
   const ask = () => {
-    if (!intent.trim() || draft.isPending) return;
-    draft.mutate(
-      { target, intent },
-      {
-        onSuccess: (result) => {
-          onDraft(result.body);
-        },
-      }
-    );
+    if (!intent.trim() || draft.isWriting) return;
+    draft.ask(intent);
   };
 
   return (
@@ -169,10 +172,10 @@ export function AiDraftHelper({
         <Button
           type="button"
           variant="outline"
-          disabled={!intent.trim() || draft.isPending}
+          disabled={!intent.trim() || draft.isWriting}
           onClick={ask}
         >
-          {draft.isPending ? (
+          {draft.isWriting ? (
             <Spinner data-icon="inline-start" />
           ) : (
             <SparklesIcon data-icon="inline-start" />
@@ -180,13 +183,22 @@ export function AiDraftHelper({
           Draft
         </Button>
       </div>
-      {draft.isError ? (
+      {draft.isWriting ? (
+        <WritingProgress
+          brief
+          plain
+          writing={draft.writing}
+          className="gap-2 pt-1"
+        />
+      ) : draft.error ? (
         <p role="alert" className="text-destructive text-xs">
-          {errorMessage(draft.error)}
+          {draft.error}
         </p>
       ) : (
         <p className="text-muted-foreground text-xs">
-          A draft replaces the text above. Nothing is sent until you post it.
+          {draftedBy
+            ? `Drafted by ${draftedBy}, above. Nothing is sent until you post it.`
+            : "A draft replaces the text above. Nothing is sent until you post it."}
         </p>
       )}
     </div>

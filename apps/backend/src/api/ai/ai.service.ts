@@ -32,6 +32,7 @@ import { JiraClient } from "../../integrations/jira/jira.client";
 import {
   LlmClient,
   type LlmMessage,
+  type LlmPiece,
   type LlmTool,
 } from "../../integrations/llm/llm.client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
@@ -64,6 +65,7 @@ import {
 } from "./context-window";
 import { referenceBook, referencesIn, type ReferenceBook } from "./references";
 import { capped, fitDiffs, isNoise, type ChangedFile } from "./review-input";
+import type { WritingProgress } from "./writings";
 
 const MODELS_CACHE_MS = 5 * 60_000;
 /** How many Findings a model is asked to order, and how much of each file it sees. */
@@ -183,6 +185,13 @@ function behind(
   );
 }
 
+/**
+ * Whether a note is only read back as stored, or written now, telling
+ * `progress` how far it is.
+ */
+type Asked =
+  { generate: false } | { generate: true; progress: WritingProgress };
+
 type ToolRun = {
   label: string;
   run: (args: Record<string, unknown>) => Promise<string>;
@@ -208,6 +217,8 @@ export class AiService {
    * every time.
    */
   private readonly roomier = new Map<string, number>();
+  /** Models the gateway would not stream an answer of, until the next restart. */
+  private readonly unstreamed = new Set<string>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -305,6 +316,7 @@ export class AiService {
   }
 
   private async complete(
+    progress: WritingProgress,
     system: string,
     user: string,
     maxTokens = 900,
@@ -312,6 +324,7 @@ export class AiService {
   ): Promise<{ content: string; model: string; cutShort: boolean }> {
     const model = chosen ?? (await this.model());
     const response = await this.chat(
+      progress,
       model,
       [
         { role: "system", content: system },
@@ -338,9 +351,11 @@ export class AiService {
    * of room (a model that thinks first can spend all of it thinking), it is
    * asked again with more, up to `MOST_ANSWER_TOKENS`, and what it needed is
    * remembered for the model. When the larger request no longer fits what
-   * the model can read, the answer already given stands.
+   * the model can read, the answer already given stands. `progress` is told
+   * each time the model is asked and what it says as it says it.
    */
   private async chat(
+    progress: WritingProgress,
     model: string,
     messages: LlmMessage[],
     answerTokens: number,
@@ -353,8 +368,14 @@ export class AiService {
     for (;;) {
       const maxTokens = Math.min(MOST_ANSWER_TOKENS, answerTokens * factor);
       let response: Awaited<ReturnType<LlmClient["chat"]>>;
+      progress.asking(model);
       try {
-        response = await this.llm.chat({ model, messages, tools, maxTokens });
+        response = await this.watched(progress, {
+          model,
+          messages,
+          tools,
+          maxTokens,
+        });
       } catch (error) {
         if (!overflow(error) || (!cut && factor === 1)) throw error;
         if (cut) return cut;
@@ -375,6 +396,49 @@ export class AiService {
       }
       cut = response;
       factor = more / answerTokens;
+      progress.discard();
+      progress.step(`Giving ${model} more room for its answer`);
+    }
+  }
+
+  /**
+   * One request to the model, streamed so `progress` hears the thinking and
+   * the answer as they come. A gateway that refuses a streamed request is
+   * asked the plain way, and is not asked to stream that model again until
+   * a restart.
+   */
+  private async watched(
+    progress: WritingProgress,
+    request: {
+      model: string;
+      messages: LlmMessage[];
+      tools?: LlmTool[];
+      maxTokens: number;
+    }
+  ) {
+    if (this.unstreamed.has(request.model)) return this.llm.chat(request);
+    try {
+      return await this.llm.chat({
+        ...request,
+        watch: (piece: LlmPiece) => {
+          if (piece.thinking) progress.thinking(piece.thinking);
+          if (piece.text) progress.text(piece.text);
+        },
+      });
+    } catch (error) {
+      // "I cannot take this request" may be about the streaming; "this is
+      // too long" is not, and is for whoever sized the request.
+      if (
+        !(error instanceof IntegrationError) ||
+        error.kind !== "unexpected_status" ||
+        overflow(error)
+      ) {
+        throw error;
+      }
+      progress.discard();
+      const response = await this.llm.chat(request);
+      this.unstreamed.add(request.model);
+      return response;
     }
   }
 
@@ -403,6 +467,7 @@ export class AiService {
    * subject stay; a briefing keeps one, a Merge Request its history.
    */
   private async writeNote(
+    progress: WritingProgress,
     kind: AiNoteKind,
     subject: string,
     input: string,
@@ -418,7 +483,7 @@ export class AiService {
     } = {}
   ): Promise<AiNote> {
     const [{ content, model }, me] = await Promise.all([
-      options.write?.() ?? this.complete(prompt.system, prompt.user),
+      options.write?.() ?? this.complete(progress, prompt.system, prompt.user),
       this.me(),
     ]);
     const row = await this.prisma.aiNote.create({
@@ -501,12 +566,15 @@ export class AiService {
     };
   }
 
-  async briefing(options: { generate: boolean }): Promise<AiNote | null> {
+  async briefing(options: Asked): Promise<AiNote | null> {
+    if (options.generate) {
+      options.progress.step("Reading what teamwise has collected");
+    }
     const { text: input, book } = await this.overview();
     if (!options.generate) {
       return this.storedNote("briefing", "daily", hash(input), book);
     }
-    return this.writeNote("briefing", "daily", input, book, {
+    return this.writeNote(options.progress, "briefing", "daily", input, book, {
       system: scannable(
         'Write the lead\'s briefing for today. The opening sentence names the one thing that most needs them. Then up to three groups, in this order, leaving out any that has nothing in it: "## Needs you" for what waits on the lead personally, "## At risk in the team" for work that is in trouble, and "## Waiting to be deployed or released". Leave out whatever is fine. At most 14 lines.'
       ),
@@ -514,10 +582,10 @@ export class AiService {
     });
   }
 
-  async sprintRisks(
-    projectId: string,
-    options: { generate: boolean }
-  ): Promise<AiNote | null> {
+  async sprintRisks(projectId: string, options: Asked): Promise<AiNote | null> {
+    if (options.generate) {
+      options.progress.step("Reading the sprint as teamwise collected it");
+    }
     const sprints = await this.dashboards.sprints();
     const project = sprints.projects.find((p) => p.projectId === projectId);
     if (!project)
@@ -527,7 +595,8 @@ export class AiService {
     if (!options.generate) {
       return this.storedNote("sprint_risks", projectId, hash(input), book);
     }
-    return this.writeNote("sprint_risks", projectId, input, book, {
+    const { progress } = options;
+    return this.writeNote(progress, "sprint_risks", projectId, input, book, {
       system: scannable(
         'Point out what puts this sprint at risk: work that is blocked, stalled or unassigned, too much still open for the days left, one person carrying too much, due dates about to pass. The opening sentence says whether the sprint is on course and the main reason why. Then one bullet for each risk, the most serious first: the risk in bold, then the issues it concerns and why. Under each, on an indented "- " line, give one concrete next step for the lead, starting with "Next step:". No headings. If nothing looks at risk, say so in one sentence and stop. At most 12 lines.'
       ),
@@ -545,8 +614,11 @@ export class AiService {
    */
   async debtOrder(
     repositoryId: string,
-    options: { generate: boolean }
+    options: Asked
   ): Promise<AiNote | null> {
+    if (options.generate) {
+      options.progress.step("Reading the open Findings and their figures");
+    }
     const { repository, view } =
       await this.insights.repositoryDebtOf(repositoryId);
     const open = repository.findings
@@ -573,6 +645,8 @@ export class AiService {
         "This Repository has no open Finding to put in order."
       );
     }
+    const { progress } = options;
+    progress.step("Reading the beginning of each file from the clone");
     // What the files hold, so the reason can be more than the figures.
     const clone = this.clones.existing(repository.gitlabPath);
     const branch = repository.code?.branch;
@@ -587,7 +661,7 @@ export class AiService {
           : null;
       })
     );
-    return this.writeNote("debt_order", repositoryId, input, book, {
+    return this.writeNote(progress, "debt_order", repositoryId, input, book, {
       system: scannable(
         'Say which of these files to pay down first. The opening sentence says where the debt of this Repository is concentrated. Then one bullet for each file, the one most worth paying down first: its path in bold exactly as given, then why, from its figures and from what its beginning shows. Under each, on an indented "- " line, give one concrete next step for the lead, starting with "Next step:". No headings. Judge the code and its history, never the people who wrote it, and name nobody. List every file given, and no other.'
       ),
@@ -606,10 +680,10 @@ export class AiService {
    * figures are teamwise's; the model words a plan from them and judges
    * nobody.
    */
-  async handover(
-    memberId: string,
-    options: { generate: boolean }
-  ): Promise<AiNote | null> {
+  async handover(memberId: string, options: Asked): Promise<AiNote | null> {
+    if (options.generate) {
+      options.progress.step("Reading which Areas and what work they hold");
+    }
     const [without, sprints, mergeRequests, member] = await Promise.all([
       this.insights.knowledge(memberId),
       this.dashboards.sprints(),
@@ -677,7 +751,8 @@ export class AiService {
     if (!options.generate) {
       return this.storedNote("handover", memberId, hash(input), book);
     }
-    return this.writeNote("handover", memberId, input, book, {
+    const { progress } = options;
+    return this.writeNote(progress, "handover", memberId, input, book, {
       system: scannable(
         'Write a handover plan: what would have to be passed on, and to whom, if this Member moved to other work or went on leave. The opening sentence says how much leans on them. Then under "## Knowledge to pass on", one bullet for each Area given, the one that would be left worst off first: the Area in bold, then who should learn it, taken from the others named for it, and one way to do it (pairing, reviewing their changes, a written walkthrough). Then under "## Work in hand", one bullet for each issue and Merge Request given, and who could take it. This is planning, not an assessment: say nothing about how well anyone works, and compare nobody with anybody.'
       ),
@@ -693,8 +768,13 @@ export class AiService {
   async onboarding(
     repositoryId: string,
     name: string,
-    options: { generate: boolean }
+    options: Asked
   ): Promise<AiNote | null> {
+    if (options.generate) {
+      options.progress.step(
+        "Reading who knows the Area and what changed in it"
+      );
+    }
     const brief = await this.insights.areaBrief(repositoryId, name);
     const subject = `${repositoryId}:${name}`;
     const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -722,6 +802,8 @@ export class AiService {
     if (!options.generate) {
       return this.storedNote("onboarding", subject, hash(input), book);
     }
+    const { progress } = options;
+    progress.step("Reading the beginning of its busiest files from the clone");
     const clone = this.clones.existing(brief.repository.gitlabPath);
     const excerpts = await Promise.all(
       brief.files.slice(0, ONBOARDING_FILES).map(async (file) => {
@@ -733,7 +815,7 @@ export class AiService {
           : null;
       })
     );
-    return this.writeNote("onboarding", subject, input, book, {
+    return this.writeNote(progress, "onboarding", subject, input, book, {
       system: scannable(
         'Write a guide for someone about to start working in this Area of the code. The opening sentence says what the Area is for, as far as its files show; if they do not show it, say so. Then, under short "## " headings: what to read first, in order, and why each; who to ask; what has been changing lately; what to be careful of, from the Fixes and notes given. Use only the files, people and changes given.'
       ),
@@ -902,8 +984,10 @@ export class AiService {
   async mergeRequestSummary(
     gitlabProjectId: number,
     iid: number,
-    options: { regenerate: boolean }
+    options: { regenerate: boolean },
+    progress: WritingProgress
   ): Promise<AiNote> {
+    progress.step("Reading the Merge Request and its changes from GitLab");
     const [mr, changed] = await Promise.all([
       this.gitlab.getMergeRequest(gitlabProjectId, iid),
       this.changedFiles(gitlabProjectId, iid),
@@ -944,6 +1028,7 @@ export class AiService {
       }
     }
 
+    progress.step("Reading its Jira issue, its commits and the open threads");
     const surroundings = await this.reviewSurroundings(
       gitlabProjectId,
       iid,
@@ -987,6 +1072,7 @@ export class AiService {
     };
 
     return this.writeNote(
+      progress,
       "merge_request_summary",
       reference,
       "",
@@ -996,7 +1082,7 @@ export class AiService {
         revision,
         keep: SUMMARY_RUNS_KEPT,
         inputHash,
-        write: () => this.sized(system, fitted),
+        write: () => this.sized(progress, system, fitted),
       }
     );
   }
@@ -1009,6 +1095,7 @@ export class AiService {
    * says so.
    */
   private async sized(
+    progress: WritingProgress,
     system: string,
     fitted: (inputChars: number) => Promise<string>
   ): Promise<{ content: string; model: string }> {
@@ -1016,9 +1103,15 @@ export class AiService {
     let window = await this.window(model);
     for (let refit = 0; ; refit++) {
       const budget = reviewBudget(window.tokens);
+      progress.step(
+        refit === 0
+          ? `Fitting the changes to what ${model} can read at once`
+          : `${model} could not read that much; fitting the changes again`
+      );
       const user = await fitted(budget.inputChars);
       try {
         const answer = await this.complete(
+          progress,
           system,
           user,
           budget.answerTokens,
@@ -1121,9 +1214,15 @@ export class AiService {
 
   async draftComment(
     target: ActionTarget,
-    intent: string
+    intent: string,
+    progress: WritingProgress
   ): Promise<DraftComment> {
     let about: string;
+    progress.step(
+      target.type === "jira_issue"
+        ? "Reading the issue and its latest comments from Jira"
+        : "Reading the Merge Request from GitLab"
+    );
     if (target.type === "jira_issue") {
       const [found, comments, { placeholders }] = await Promise.all([
         this.jira.searchIssues({
@@ -1160,6 +1259,7 @@ export class AiService {
       ].join("\n");
     }
     const { content, model } = await this.complete(
+      progress,
       // A draft goes into a text box and then to Jira or GitLab, which do
       // not share a markup, so it is plain sentences.
       `${RULES}\n\nDraft a comment the lead will read, edit and post themselves. Write it in the first person as the lead, direct and courteous, a few sentences at most. Reply with the comment text only, as plain sentences: no Markdown, no preamble, no quotation marks, no sign-off.`,
@@ -1174,8 +1274,12 @@ export class AiService {
    * Like a draft comment it goes into a text box for the lead to edit and
    * send, so it is plain sentences.
    */
-  async draftFindingIssue(facts: string[]): Promise<FindingIssueDraft> {
+  async draftFindingIssue(
+    facts: string[],
+    progress: WritingProgress
+  ): Promise<FindingIssueDraft> {
     const { content, model } = await this.complete(
+      progress,
       `${RULES}\n\nWrite a Jira issue the lead will read, edit and file themselves, asking for the technical debt in one file to be paid down. Say what the figures suggest is wrong and what would count as done, without inventing a cause the figures do not show. Reply with the title on the first line, an empty line, then the description as plain sentences: no Markdown, no preamble.`,
       `Write the Jira issue for this Finding:\n${facts.join("\n")}`,
       500
@@ -1288,7 +1392,11 @@ export class AiService {
     };
   }
 
-  async ask(messages: AskMessage[]): Promise<AskAnswer> {
+  async ask(
+    messages: AskMessage[],
+    progress: WritingProgress
+  ): Promise<AskAnswer> {
+    progress.step("Reading what teamwise has collected");
     const model = await this.model();
     const { text: overview, book } = await this.overview();
     const tools = this.tools(book);
@@ -1318,6 +1426,7 @@ export class AiService {
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const response = await this.chat(
+        progress,
         model,
         conversation,
         1200,
@@ -1339,6 +1448,8 @@ export class AiService {
           consulted,
         };
       }
+      // What it wrote beside asking for data is not the answer.
+      progress.discard();
       conversation.push({
         role: "assistant",
         // An empty string rather than null: some OpenAI-compatible gateways
@@ -1353,6 +1464,7 @@ export class AiService {
           result = `There is no tool named ${call.function.name}.`;
         } else {
           if (!consulted.includes(tool.label)) consulted.push(tool.label);
+          progress.step(`Looking at ${tool.label}`);
           try {
             let args: Record<string, unknown> = {};
             try {

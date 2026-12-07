@@ -1735,6 +1735,59 @@ export class ConnectionCheckRunner {
         },
       },
       {
+        id: "llm.stream",
+        system: "llm",
+        label: "Watch the model answer as it writes",
+        neededFor:
+          "Showing a model's thinking and its text while a note is being written.",
+        requires: "llm.chat",
+        run: async () => {
+          let pieces = 0;
+          let thought = false;
+          let response: Awaited<ReturnType<LlmClient["chat"]>>;
+          try {
+            response = await llm.chat({
+              model: model!,
+              messages: [
+                { role: "user", content: "Count from one to five, in words." },
+              ],
+              maxTokens: CHECK_ANSWER_TOKENS,
+              watch: (piece) => {
+                pieces += 1;
+                thought ||= Boolean(piece.thinking);
+              },
+            });
+          } catch (error) {
+            // The same request went through unstreamed a moment ago, so a
+            // refusal here is of the streaming, which teamwise can do without.
+            if (
+              !(error instanceof IntegrationError) ||
+              error.kind !== "unexpected_status"
+            ) {
+              throw error;
+            }
+            return {
+              status: "warn",
+              summary: `The gateway refused a streamed request (${error.httpStatus ?? "no status"}).`,
+              detail: error.detail,
+              hint: "Notes are still written: teamwise asks the plain way once a streamed request is refused. The screen then shows the steps it takes, but not the text as it comes.",
+            };
+          }
+          if (pieces === 0) {
+            return {
+              status: "warn",
+              summary: `${model} answered all at once: the gateway does not stream.`,
+              hint: "Notes are still written. The screen shows the steps teamwise takes, but not the text as it comes.",
+              from: response,
+            };
+          }
+          return {
+            summary: `${model} answered in ${plural(pieces, "piece")}${thought ? ", thinking aloud first" : ""}.`,
+            from: response,
+          };
+        },
+      },
+      {
         id: "llm.tools",
         system: "llm",
         label: "Let the model call a tool",

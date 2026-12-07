@@ -452,8 +452,30 @@ describe("ConnectionCheckRunner against the simulator", () => {
     );
 
     expect(results.get("llm.chat")).toMatchObject({ status: "pass" });
+    expect(results.get("llm.stream")).toMatchObject({ status: "pass" });
+    expect(results.get("llm.stream")!.summary).toMatch(
+      /^glm-5\.3 answered in \d+ pieces\.$/
+    );
     expect(results.get("llm.tools")!.summary).toContain(
       "asked to call count_open_merge_requests"
+    );
+  });
+
+  it("warns when the gateway will not stream the chosen model, which notes can do without", async () => {
+    const results = byId(
+      await runner({ llmDefaultModel: "glm-5.3-mini" }).run({
+        jiraSources: [],
+        repositories: [],
+      })
+    );
+
+    expect(results.get("llm.chat")).toMatchObject({ status: "pass" });
+    expect(results.get("llm.stream")).toMatchObject({
+      status: "warn",
+      summary: "The gateway refused a streamed request (400).",
+    });
+    expect(results.get("llm.stream")!.detail).toContain(
+      "Streaming is not supported"
     );
   });
 

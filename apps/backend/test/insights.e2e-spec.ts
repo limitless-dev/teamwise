@@ -11,7 +11,6 @@ import type {
   AttentionView,
   AuthorsView,
   DebtView,
-  FindingIssueDraft,
   FindingIssueOptions,
   FindingIssueResult,
   KnowledgeView,
@@ -21,6 +20,8 @@ import type {
   Repository,
   RepositoryAreas,
   Settings,
+  Writing,
+  WritingResponse,
 } from "@teamwise/contracts";
 import { DEFAULT_SETTINGS } from "@teamwise/contracts";
 
@@ -51,6 +52,13 @@ describe("Insights", () => {
     };
   }
   const get = async <T>(path: string) => (await call<T>("GET", path)).body;
+  /** Asks for a text and waits, as a screen would, until it is written. */
+  async function written(path: string, body?: unknown): Promise<Writing> {
+    const asked = await call<WritingResponse>("POST", path, body);
+    expect(asked.status).toBe(202);
+    return (await get<WritingResponse>(`/ai/writings/${asked.body.writing.id}`))
+      .writing;
+  }
   const debtOf = async (repositoryId: string) =>
     (await get<DebtView>("/insights/debt")).projects
       .flatMap((project) => project.repositories)
@@ -354,14 +362,12 @@ describe("Insights", () => {
     expect(options.draft.description).toContain("in the last 365 days");
     expect(options.draft.description).toContain("ATLAS-160");
 
-    const drafted = await call<FindingIssueDraft>(
-      "POST",
-      "/ai/draft-finding-issue",
-      { key: finding.key }
-    );
-    expect(drafted.status).toBe(201);
-    expect(drafted.body.summary).toContain("src/billing/vat.ts");
-    expect(drafted.body.description).toContain("changed");
+    const drafted = await written("/ai/draft-finding-issue", {
+      key: finding.key,
+    });
+    expect(drafted).toMatchObject({ status: "done", subject: finding.key });
+    expect(drafted.issue!.summary).toContain("src/billing/vat.ts");
+    expect(drafted.issue!.description).toContain("changed");
 
     const refused = await call("POST", "/insights/findings/issue", {
       key: finding.key,
@@ -427,11 +433,11 @@ describe("Insights", () => {
     );
     expect(none.note).toBeNull();
 
-    const written = await call<{ note: AiNote }>("POST", "/ai/debt-order", {
+    const ordered = await written("/ai/debt-order", {
       repositoryId: backend.id,
     });
-    expect(written.status).toBe(201);
-    const { note } = written.body;
+    expect(ordered).toMatchObject({ status: "done", subject: backend.id });
+    const note = ordered.note!;
     expect(note.kind).toBe("debt_order");
     // One bullet a file, its path in bold, a next step under each.
     const named = [...note.content.matchAll(/^- \*\*(.+?):\*\*/gm)].map(
@@ -555,39 +561,40 @@ describe("Insights", () => {
     expect(
       (await get<{ note: AiNote | null }>(`/ai/handover/${omar.id}`)).note
     ).toBeNull();
-    const handover = await call<{ note: AiNote }>("POST", "/ai/handover", {
-      memberId: omar.id,
-    });
-    expect(handover.status).toBe(201);
-    expect(handover.body.note.kind).toBe("handover");
+    const handover = (await written("/ai/handover", { memberId: omar.id }))
+      .note!;
+    expect(handover.kind).toBe("handover");
     // The simulated model echoes the start of what it was given: the Areas
     // that lean on him, and what would become of each.
-    expect(handover.body.note.content).toMatch(
+    expect(handover.content).toMatch(
       /AREA \w+ in backend: Omar Rahman holds \d+% of what is known of it; without them/
     );
     expect(
       (await get<{ note: AiNote | null }>(`/ai/handover/${omar.id}`)).note
-    ).toMatchObject({ id: handover.body.note.id, outdated: false });
+    ).toMatchObject({ id: handover.id, outdated: false });
 
-    const guide = await call<{ note: AiNote }>("POST", "/ai/onboarding", {
-      repositoryId: backend.id,
-      area: "billing",
-    });
-    expect(guide.status).toBe(201);
-    expect(guide.body.note.content).toContain("ASK ");
+    const guide = (
+      await written("/ai/onboarding", {
+        repositoryId: backend.id,
+        area: "billing",
+      })
+    ).note!;
+    expect(guide.content).toContain("ASK ");
     expect(
       (
         await get<{ note: AiNote | null }>(
           `/ai/onboarding/${backend.id}?area=billing`
         )
       ).note
-    ).toMatchObject({ id: guide.body.note.id });
+    ).toMatchObject({ id: guide.id });
 
-    const noArea = await call("POST", "/ai/onboarding", {
+    // What cannot be written is said by the Writing, not by the request.
+    const noArea = await written("/ai/onboarding", {
       repositoryId: backend.id,
       area: "no such area",
     });
-    expect(noArea.status).toBe(404);
+    expect(noArea).toMatchObject({ status: "failed", note: null });
+    expect(noArea.error).toMatch(/Area/);
   });
 
   it("suggests a second reviewer for a change to a single-owner Area", async () => {

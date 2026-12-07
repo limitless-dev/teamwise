@@ -113,13 +113,10 @@ function HandoverPlan({ memberId, name }: { memberId: string; name: string }) {
     <AiPack
       note={handover.data}
       loading={handover.isPending}
-      writing={write.isPending}
-      error={write.error ?? handover.error}
+      write={write}
+      error={handover.error}
       about={`A model words a plan from the figures on this page and ${name}'s open work: which Areas to pass on and to whom, and who could take what is in hand. It plans; it does not assess anyone. Written only when you ask.`}
       askLabel="Write a handover plan"
-      onWrite={() => {
-        write.mutate();
-      }}
     />
   );
 }
