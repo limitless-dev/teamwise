@@ -57,10 +57,16 @@ interface Person {
  */
 export function AssignIssuesForm({
   families,
+  hintOf,
   onDone,
 }: {
   /** The chosen issues, each with the Sub-tasks under it. */
   families: Array<IssueFamily>;
+  /**
+   * Something to say beside a Member in the pickers, such as what they hold
+   * already. Null or absent: only the name.
+   */
+  hintOf?: (memberId: string) => string | null;
   /** `changed`: something was sent, so the choice is no longer current. */
   onDone: (changed: boolean) => void;
 }) {
@@ -198,11 +204,26 @@ export function AssignIssuesForm({
     );
   };
 
+  const hinted = (name: string, memberId: string | undefined) => {
+    const hint = memberId ? hintOf?.(memberId) : null;
+    return hint ? `${name} · ${hint}` : name;
+  };
   const people = [
-    ...(me ? [{ value: ME, label: `Me (${me.displayName})` }] : []),
+    ...(me
+      ? [
+          {
+            value: ME,
+            label: hinted(
+              `Me (${me.displayName})`,
+              assignable.find((member) => member.jiraUsername === me.username)
+                ?.id
+            ),
+          },
+        ]
+      : []),
     ...assignable.map((candidate) => ({
       value: candidate.id,
-      label: candidate.displayName,
+      label: hinted(candidate.displayName, candidate.id),
     })),
     { value: NOBODY, label: "Nobody" },
   ];

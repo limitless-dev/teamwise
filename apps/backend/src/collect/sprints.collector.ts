@@ -1,15 +1,18 @@
 import { Injectable } from "@nestjs/common";
 
-import type {
-  JiraSourceWork,
-  SourceBoard,
-  Sprint,
-  SprintIssue,
-  Tally,
+import {
+  MAX_CLOSED_SPRINTS,
+  RESOLVED_WEEKS,
+  type JiraSourceWork,
+  type SourceBoard,
+  type Sprint,
+  type SprintIssue,
+  type Tally,
 } from "@teamwise/contracts";
 
 import { JiraClient } from "../integrations/jira/jira.client";
 import {
+  JIRA_PAST_FIELDS,
   JIRA_WORK_FIELDS,
   type JiraBoard,
   type JiraIssue,
@@ -23,7 +26,14 @@ import {
   type JiraCustomFields as CustomFields,
 } from "./jira-fields";
 import { JiraLinks } from "./jira-links";
-import type { SprintsSnapshot } from "./snapshots";
+import { SnapshotStore } from "./snapshot.store";
+import {
+  sprintsSnapshotSchema,
+  type BoardHistory,
+  type ClosedSprint,
+  type PastIssue,
+  type SprintsSnapshot,
+} from "./snapshots";
 import type { Workspace } from "./workspace";
 
 /** At most this many boards of one Jira project are read. */
@@ -34,6 +44,34 @@ const BACKLOG_LIMIT = 200;
 /** At most this many Sub-tasks are asked for by key for one list. */
 const MAX_MISSING_SUBTASKS = 400;
 const KEYS_PER_SEARCH = 40;
+const RESOLVED_JQL = `resolved >= -${RESOLVED_WEEKS * 7}d ORDER BY resolved DESC`;
+/** At most this many issues are read of one closed sprint, or as resolved. */
+const PAST_LIMIT = 300;
+
+/**
+ * Names how a closed sprint is read: the fields asked for, and which of
+ * Jira's fields holds the story points. A sprint kept from an earlier
+ * collection is read again when this differs, so one read before the
+ * points field was found does not stay without points. Raise the number
+ * when what is read of a closed sprint changes.
+ */
+const pastReadAs = (fields: CustomFields) => `2:${fields.points ?? ""}`;
+
+/** A closed sprint kept from an earlier collection is read again after this. */
+const KEEP_PAST_MS = 7 * 86_400_000;
+
+/**
+ * Whether a closed sprint kept from an earlier collection still stands. It
+ * hardly changes once closed, so it is not asked for at every refresh; but
+ * issues are still reassigned and re-estimated afterwards, and a reading
+ * that went wrong should not stay for good, so it is read again weekly.
+ */
+const isCurrent = (kept: ClosedSprint, fields: CustomFields) =>
+  kept.readAs === pastReadAs(fields) &&
+  kept.readAt !== null &&
+  Date.now() - Date.parse(kept.readAt) < KEEP_PAST_MS;
+
+type Source = Workspace["projects"][number]["jiraSources"][number];
 
 /** Issues that stand on their own: everything but Sub-tasks. */
 const notSubtasks = (issues: SprintIssue[]) =>
@@ -61,6 +99,11 @@ export function tally(
  * their issues, the sprints ahead with what is planned into them, each
  * board's Backlog, and the open issues of boards or projects that have no
  * sprints. Sub-tasks come with their parents.
+ *
+ * It also reads the past the Workload page stands on (ADR 0004): the last
+ * closed sprints of each scrum board, and what was resolved lately on a
+ * board without sprints. A closed sprint hardly changes, so one read in
+ * the last week is taken from the snapshot instead of from Jira.
  */
 @Injectable()
 export class SprintsCollector implements Collector<SprintsSnapshot> {
@@ -68,7 +111,8 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
     private readonly jira: JiraClient,
     private readonly links: JiraLinks,
     private readonly issues: IssueLookupService,
-    private readonly customFields: JiraFields
+    private readonly customFields: JiraFields,
+    private readonly snapshots: SnapshotStore
   ) {}
 
   async collect(workspace: Workspace): Promise<Collected<SprintsSnapshot>> {
@@ -79,20 +123,28 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
     const fields =
       sources.length > 0 ? await this.findCustomFields(log) : NO_CUSTOM_FIELDS;
 
-    const work = await mapLimit(sources, PARALLEL, async ({ source }) =>
-      this.readSource(log, source, fields)
+    const remembered =
+      sources.length > 0
+        ? await this.closedSprintsRead()
+        : new Map<number, ClosedSprint>();
+
+    const read = await mapLimit(sources, PARALLEL, async ({ source }) =>
+      this.readSource(log, source, fields, remembered)
     );
 
     return {
       data: {
         qaField: fields.qa?.name ?? null,
-        projects: workspace.projects.map((project) => ({
-          projectId: project.id,
-          sources: sources
-            .map((entry, index) => ({ entry, work: work[index]! }))
-            .filter(({ entry }) => entry.project.id === project.id)
-            .map(({ work: sourceWork }) => sourceWork),
-        })),
+        projects: workspace.projects.map((project) => {
+          const own = sources
+            .map((entry, index) => ({ entry, ...read[index]! }))
+            .filter(({ entry }) => entry.project.id === project.id);
+          return {
+            projectId: project.id,
+            sources: own.map(({ work }) => work),
+            history: own.flatMap(({ history }) => history),
+          };
+        }),
       },
       problems: log.problems,
       outage: log.outage,
@@ -106,10 +158,35 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
     return found.ok ? found.value : NO_CUSTOM_FIELDS;
   }
 
+  /** The closed sprints the last collection stored, by sprint ID. */
+  private async closedSprintsRead(): Promise<Map<number, ClosedSprint>> {
+    const earlier = await this.snapshots.read("sprints", sprintsSnapshotSchema);
+    return new Map(
+      (earlier?.projects ?? []).flatMap((project) =>
+        project.history.flatMap((board) =>
+          board.closedSprints.map((sprint) => [sprint.id, sprint] as const)
+        )
+      )
+    );
+  }
+
   private async readSource(
     log: ProblemLog,
-    source: Workspace["projects"][number]["jiraSources"][number],
-    fields: CustomFields
+    source: Source,
+    fields: CustomFields,
+    remembered: ReadonlyMap<number, ClosedSprint>
+  ): Promise<{ work: JiraSourceWork; history: BoardHistory[] }> {
+    const history: BoardHistory[] = [];
+    const work = await this.readWork(log, source, fields, remembered, history);
+    return { work, history };
+  }
+
+  private async readWork(
+    log: ProblemLog,
+    source: Source,
+    fields: CustomFields,
+    remembered: ReadonlyMap<number, ClosedSprint>,
+    history: BoardHistory[]
   ): Promise<JiraSourceWork> {
     const result: JiraSourceWork = {
       jiraSourceId: source.id,
@@ -151,6 +228,26 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
       if (!open.ok) return { ...result, problem: open.message };
       this.issues.remember(open.value.issues);
       result.openIssues = this.toSprintIssues(open.value.issues, fields);
+      const resolved = await log.attempt(
+        "jira",
+        `Resolved issues of ${source.externalId}`,
+        () =>
+          this.jira.searchAllIssues({
+            jql: `project = "${source.externalId}" AND ${RESOLVED_JQL}`,
+            fields: this.pastFields(fields),
+            limit: PAST_LIMIT,
+          })
+      );
+      history.push({
+        jiraSourceId: source.id,
+        boardId: null,
+        boardName: source.name,
+        closedSprints: [],
+        resolved: resolved.ok
+          ? resolved.value.issues.map((issue) => toPastIssue(issue, fields))
+          : [],
+        hasSprints: false,
+      });
       return result;
     }
 
@@ -161,9 +258,104 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
     for (const board of boards) {
       const read = await this.readBoard(log, board, fields, sprintsRead);
       if (typeof read === "string") result.problem ??= read;
-      else if (read) result.boards.push(read);
+      else if (read) {
+        result.boards.push(read);
+        history.push(
+          await this.readPast(
+            log,
+            source,
+            board,
+            fields,
+            remembered,
+            sprintsRead
+          )
+        );
+      }
     }
     return result;
+  }
+
+  /**
+   * What is behind a board: its last closed sprints with the issues that
+   * were in each, or, without sprints, what was resolved in the last weeks.
+   * A part that cannot be read is named among the problems and left out;
+   * the board's current work is shown all the same.
+   */
+  private async readPast(
+    log: ProblemLog,
+    source: Source,
+    board: JiraBoard,
+    fields: CustomFields,
+    remembered: ReadonlyMap<number, ClosedSprint>,
+    sprintsRead: Set<number>
+  ): Promise<BoardHistory> {
+    const past: BoardHistory = {
+      jiraSourceId: source.id,
+      boardId: board.id,
+      boardName: board.name,
+      closedSprints: [],
+      resolved: [],
+      hasSprints: board.type === "scrum",
+    };
+
+    if (!past.hasSprints) {
+      const resolved = await log.attempt(
+        "jira",
+        `Resolved issues of ${board.name}`,
+        () =>
+          this.jira.listBoardIssues(board.id, {
+            jql: RESOLVED_JQL,
+            maxResults: PAST_LIMIT,
+            fields: this.pastFields(fields),
+          })
+      );
+      if (resolved.ok) {
+        past.resolved = resolved.value.data.issues.map((issue) =>
+          toPastIssue(issue, fields)
+        );
+      }
+      return past;
+    }
+
+    const closed = await log.attempt(
+      "jira",
+      `Closed sprints of ${board.name}`,
+      () => this.jira.listClosedSprints(board.id, MAX_CLOSED_SPRINTS)
+    );
+    if (!closed.ok) return past;
+
+    for (const sprint of closed.value) {
+      // Listed under another board of this Jira Source already.
+      if (sprintsRead.has(sprint.id)) continue;
+      sprintsRead.add(sprint.id);
+      const kept = remembered.get(sprint.id);
+      if (kept && isCurrent(kept, fields)) {
+        past.closedSprints.push(kept);
+        continue;
+      }
+      const found = await log.attempt("jira", `Sprint ${sprint.name}`, () =>
+        this.jira.searchAllIssues({
+          jql: `sprint = ${sprint.id}`,
+          fields: this.pastFields(fields),
+          limit: PAST_LIMIT,
+        })
+      );
+      // Not remembered, so it is asked for again at the next collection.
+      if (!found.ok) continue;
+      const closedAt = toIso(sprint.completeDate ?? sprint.endDate);
+      past.closedSprints.push({
+        id: sprint.id,
+        name: sprint.name,
+        startDate: toIso(sprint.startDate),
+        closedAt,
+        issues: found.value.issues
+          .filter((issue) => wasThereBy(issue, closedAt))
+          .map((issue) => toPastIssue(issue, fields)),
+        readAs: pastReadAs(fields),
+        readAt: new Date().toISOString(),
+      });
+    }
+    return past;
   }
 
   private async readBoard(
@@ -357,6 +549,10 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
     ];
   }
 
+  private pastFields(fields: CustomFields): string[] {
+    return [...JIRA_PAST_FIELDS, ...(fields.points ? [fields.points] : [])];
+  }
+
   private toSprintIssue(
     issue: JiraIssue,
     custom: CustomFields,
@@ -448,6 +644,38 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
       stalled: false,
     };
   }
+}
+
+/**
+ * Whether an issue existed when a sprint closed. Jira finds a Sub-task
+ * under every sprint its parent was in, one made yesterday included, so a
+ * story Carried over would bring today's Sub-tasks into last month's sprint.
+ */
+function wasThereBy(issue: JiraIssue, closedAt: string | null): boolean {
+  const created = toIso(issue.fields.created);
+  return !created || !closedAt || created <= closedAt;
+}
+
+/** An issue of the past: who holds it and whether it is finished. */
+function toPastIssue(issue: JiraIssue, custom: CustomFields): PastIssue {
+  const { fields } = issue;
+  const points = custom.points ? fields[custom.points] : null;
+  return {
+    key: issue.key,
+    summary: fields.summary ?? issue.key,
+    type: fields.issuetype?.name ?? null,
+    parentKey: fields.parent?.key ?? null,
+    assignee: fields.assignee
+      ? {
+          username: fields.assignee.name ?? null,
+          displayName:
+            fields.assignee.displayName ?? fields.assignee.name ?? "Someone",
+        }
+      : null,
+    points: typeof points === "number" ? points : null,
+    done: statusCategoryOf(fields.status) === "done",
+    resolvedAt: toIso(fields.resolutiondate),
+  };
 }
 
 /** A person as a Jira user field gives them, or null for anything else. */

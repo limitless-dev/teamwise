@@ -1,12 +1,15 @@
-import type {
-  CheckStatus,
-  CheckSystem,
-  ConnectionCheckResult,
-  Exclusion,
-  IntegrationFailureKind,
-  IntegrationMode,
+import {
+  MAX_CLOSED_SPRINTS,
+  RESOLVED_WEEKS,
+  type CheckStatus,
+  type CheckSystem,
+  type ConnectionCheckResult,
+  type Exclusion,
+  type IntegrationFailureKind,
+  type IntegrationMode,
 } from "@teamwise/contracts";
 
+import { toIso } from "../../collect/helpers";
 import { pickCustomFields } from "../../collect/jira-fields";
 import {
   readSquashedMerges,
@@ -20,11 +23,13 @@ import { IntegrationError } from "../../integrations/http/integration-error";
 import type { IntegrationResponse } from "../../integrations/http/integration-http";
 import type { JiraClient } from "../../integrations/jira/jira.client";
 import {
+  JIRA_PAST_FIELDS,
   JIRA_WORK_FIELDS,
   jiraAvatarUrl,
 } from "../../integrations/jira/jira.schemas";
 import type { LlmClient } from "../../integrations/llm/llm.client";
 import { ASSUMED_WINDOW_TOKENS, reportedWindow } from "../ai/context-window";
+import { finishedIn } from "../dashboards/workload";
 import { hintFor } from "./check-hints";
 
 type Subject = NonNullable<ConnectionCheckResult["subject"]>;
@@ -849,6 +854,108 @@ export class ConnectionCheckRunner {
             summary: `The Backlog of "${scrum.name}" holds ${plural(backlog.data.total, "issue")}.`,
             from: backlog,
           };
+        },
+      });
+      checks.push({
+        id: `jira.source.${source.id}.past`,
+        system: "jira",
+        label: `${source.kind === "PROJECT" ? "Jira project" : "Jira board"} ${source.externalId}: closed sprints`,
+        neededFor:
+          "Each person's Usual on the Workload page, and what Teams finished and Carried over. Current work does not depend on it.",
+        subject: {
+          type: "jiraSource",
+          id: source.id,
+          name: source.name,
+          projectName: source.projectName,
+        },
+        requires: `jira.source.${source.id}`,
+        run: async () => {
+          const boards =
+            source.kind === "BOARD"
+              ? [(await jira.getBoard(source.externalId)).data]
+              : (await jira.listBoards({ projectKeyOrId: source.externalId }))
+                  .data.values;
+          const scrum = boards.find((board) => board.type === "scrum");
+          if (!scrum) {
+            // Without sprints the past is what was resolved, week by week.
+            const jql = `resolved >= -${RESOLVED_WEEKS * 7}d`;
+            const board = boards[0];
+            const resolved = board
+              ? await jira.listBoardIssues(board.id, {
+                  jql,
+                  maxResults: 1,
+                  fields: JIRA_PAST_FIELDS,
+                })
+              : await jira.searchIssues({
+                  jql: `project = "${source.externalId}" AND ${jql}`,
+                  maxResults: 1,
+                  fields: JIRA_PAST_FIELDS,
+                });
+            const { total } = resolved.data;
+            return total > 0
+              ? {
+                  summary: `No sprints here, so nobody has a Usual; the ${plural(total, "issue")} resolved in the last ${RESOLVED_WEEKS} weeks will be counted week by week.`,
+                  from: resolved,
+                }
+              : {
+                  status: "warn",
+                  summary: `No sprints here, and Jira lists no issue resolved in the last ${RESOLVED_WEEKS} weeks.`,
+                  hint: "If work was finished in that time, this workflow sets no resolution, and the Workload page has nothing to count per week for it.",
+                  from: resolved,
+                };
+          }
+          const closed = await jira.listClosedSprints(
+            scrum.id,
+            MAX_CLOSED_SPRINTS
+          );
+          const last = closed[0];
+          if (!last) {
+            return {
+              summary: `Board "${scrum.name}" has no closed sprint yet, so nobody has a Usual on it.`,
+            };
+          }
+          const issues = await jira.searchIssues({
+            jql: `sprint = ${last.id}`,
+            maxResults: 100,
+            fields: JIRA_PAST_FIELDS,
+          });
+          const read = issues.data.issues.filter(
+            (issue) => !issue.fields.parent
+          );
+          const closedAt = toIso(last.completeDate ?? last.endDate);
+          const isDone = (issue: (typeof read)[number]) =>
+            issue.fields.status?.statusCategory?.key === "done";
+          const finished = read.filter((issue) =>
+            finishedIn(
+              {
+                done: isDone(issue),
+                resolvedAt: toIso(issue.fields.resolutiondate),
+              },
+              closedAt,
+              false
+            )
+          ).length;
+          const undated = read.filter(
+            (issue) => isDone(issue) && !issue.fields.resolutiondate
+          ).length;
+          const summary = `${plural(closed.length, "closed sprint")} of "${scrum.name}" can be read back. ${last.name} held ${plural(issues.data.total, "issue")}${issues.data.total > issues.data.issues.length ? ` (the first ${issues.data.issues.length} looked at)` : ""}: of those that are not Sub-tasks, ${finished} finished in it and ${read.length - finished} Carried over.`;
+          if (!closedAt) {
+            return {
+              status: "warn",
+              summary,
+              hint: `Jira gave no date for when ${last.name} closed, so an issue counts as finished in it only when it is done and in no later sprint. Tell teamwise's developer what GET /rest/agile/1.0/board/${scrum.id}/sprint answers for "completeDate".`,
+              from: issues,
+            };
+          }
+          if (undated > 0) {
+            return {
+              status: "warn",
+              summary,
+              hint: `${plural(undated, "issue")} of ${last.name} ${undated === 1 ? "is" : "are"} done without a resolution date. Teamwise counts such an issue as finished in the last sprint it was in.`,
+              from: issues,
+            };
+          }
+          return { summary, from: issues };
         },
       });
     }

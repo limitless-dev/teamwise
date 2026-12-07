@@ -21,6 +21,7 @@ import {
   TimerResetIcon,
   UserPenIcon,
   UsersIcon,
+  WeightIcon,
 } from "lucide-react";
 
 /**
@@ -32,6 +33,7 @@ export type Destination =
   | "/"
   | "/environments"
   | "/sprints"
+  | "/workload"
   | "/merge-requests"
   | "/releases"
   | "/timeline"
@@ -83,7 +85,8 @@ export const SECTIONS: Array<Section> = [
     title: "Dashboards",
     items: [
       { to: "/", title: "Needs my attention", icon: BellRingIcon },
-      { to: "/sprints", title: "Sprints and workload", icon: KanbanIcon },
+      { to: "/sprints", title: "Sprints", icon: KanbanIcon },
+      { to: "/workload", title: "Workload", icon: WeightIcon },
       {
         to: "/merge-requests",
         title: "Merge Requests",

@@ -8,6 +8,11 @@ const seconds = z
 
 const days = z.number().int("Use whole days").min(1).max(60);
 
+/** How many closed sprints of a board teamwise reads back, newest first. */
+export const MAX_CLOSED_SPRINTS = 12;
+/** How many weeks back the resolved issues of a board without sprints are read. */
+export const RESOLVED_WEEKS = 12;
+
 /** How often each kind of data is refreshed, in seconds. */
 export const pollingSettingsSchema = z.object({
   /** To-dos, review requests, assigned issues and mentions. */
@@ -55,6 +60,18 @@ export const thresholdSettingsSchema = z.object({
   ownerSharePercent: z.number().int().min(50).max(100),
   /** ... and nobody else holds this much. Below it, a share is not Knowledge. */
   secondSharePercent: z.number().int().min(1).max(49),
+  /** A person's Usual is averaged over this many of the last closed sprints. */
+  usualSprints: z
+    .number()
+    .int("Use whole sprints")
+    .min(2, "At least 2 sprints")
+    .max(MAX_CLOSED_SPRINTS, `At most ${MAX_CLOSED_SPRINTS} sprints`),
+  /** What a person holds is marked from this share of their Usual, in percent. */
+  aboveUsualPercent: z
+    .number()
+    .int()
+    .min(110, "At least 110%")
+    .max(500, "At most 500%"),
 });
 export type ThresholdSettings = z.infer<typeof thresholdSettingsSchema>;
 
@@ -111,6 +128,8 @@ export const DEFAULT_SETTINGS: Settings = {
     markerCount: 5,
     ownerSharePercent: 70,
     secondSharePercent: 15,
+    usualSprints: 6,
+    aboveUsualPercent: 150,
   },
   defaultCoverageBranch: "develop",
   aiModel: null,
@@ -143,7 +162,8 @@ export const POLLING_KINDS: ReadonlyArray<{
   {
     kind: "sprints",
     label: "Sprints",
-    description: "Sprints and their issues for every Jira Source.",
+    description:
+      "Sprints and their issues for every Jira Source, and the closed sprints behind Workload.",
   },
   {
     kind: "gaps",

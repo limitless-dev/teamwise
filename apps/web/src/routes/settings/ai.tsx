@@ -38,7 +38,7 @@ const FEATURES = [
   ],
   [
     "Sprint risk notes",
-    "On Sprints and workload: what puts the sprint at risk and what to do next.",
+    "On Sprints: what puts the sprint at risk and what to do next.",
   ],
   [
     "Ask",

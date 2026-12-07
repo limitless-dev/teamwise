@@ -21,6 +21,7 @@ import { Route as SprintsRouteImport } from './routes/sprints'
 import { Route as TestsRouteImport } from './routes/tests'
 import { Route as TimelineRouteImport } from './routes/timeline'
 import { Route as VulnerabilitiesRouteImport } from './routes/vulnerabilities'
+import { Route as WorkloadRouteImport } from './routes/workload'
 import { Route as InsightsDebtRouteImport } from './routes/insights/debt'
 import { Route as InsightsKnowledgeRouteImport } from './routes/insights/knowledge'
 import { Route as SettingsAiRouteImport } from './routes/settings/ai'
@@ -92,6 +93,11 @@ const VulnerabilitiesRoute = VulnerabilitiesRouteImport.update({
   path: '/vulnerabilities',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkloadRoute = WorkloadRouteImport.update({
+  id: '/workload',
+  path: '/workload',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InsightsDebtRoute = InsightsDebtRouteImport.update({
   id: '/insights/debt',
   path: '/insights/debt',
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/tests': typeof TestsRoute
   '/timeline': typeof TimelineRoute
   '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/workload': typeof WorkloadRoute
   '/insights/debt': typeof InsightsDebtRoute
   '/insights/knowledge': typeof InsightsKnowledgeRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/tests': typeof TestsRoute
   '/timeline': typeof TimelineRoute
   '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/workload': typeof WorkloadRoute
   '/insights/debt': typeof InsightsDebtRoute
   '/insights/knowledge': typeof InsightsKnowledgeRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/tests': typeof TestsRoute
   '/timeline': typeof TimelineRoute
   '/vulnerabilities': typeof VulnerabilitiesRoute
+  '/workload': typeof WorkloadRoute
   '/insights/debt': typeof InsightsDebtRoute
   '/insights/knowledge': typeof InsightsKnowledgeRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/timeline'
     | '/vulnerabilities'
+    | '/workload'
     | '/insights/debt'
     | '/insights/knowledge'
     | '/settings/ai'
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/timeline'
     | '/vulnerabilities'
+    | '/workload'
     | '/insights/debt'
     | '/insights/knowledge'
     | '/settings/ai'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/timeline'
     | '/vulnerabilities'
+    | '/workload'
     | '/insights/debt'
     | '/insights/knowledge'
     | '/settings/ai'
@@ -305,6 +317,7 @@ export interface RootRouteChildren {
   TestsRoute: typeof TestsRoute
   TimelineRoute: typeof TimelineRoute
   VulnerabilitiesRoute: typeof VulnerabilitiesRoute
+  WorkloadRoute: typeof WorkloadRoute
   InsightsDebtRoute: typeof InsightsDebtRoute
   InsightsKnowledgeRoute: typeof InsightsKnowledgeRoute
   SettingsAiRoute: typeof SettingsAiRoute
@@ -403,6 +416,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VulnerabilitiesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workload': {
+      id: '/workload'
+      path: '/workload'
+      fullPath: '/workload'
+      preLoaderRoute: typeof WorkloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/insights/debt': {
       id: '/insights/debt'
       path: '/insights/debt'
@@ -489,6 +509,7 @@ const rootRouteChildren: RootRouteChildren = {
   TestsRoute: TestsRoute,
   TimelineRoute: TimelineRoute,
   VulnerabilitiesRoute: VulnerabilitiesRoute,
+  WorkloadRoute: WorkloadRoute,
   InsightsDebtRoute: InsightsDebtRoute,
   InsightsKnowledgeRoute: InsightsKnowledgeRoute,
   SettingsAiRoute: SettingsAiRoute,

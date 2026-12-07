@@ -78,6 +78,25 @@ export function enrichSources(
   }));
 }
 
+/** Whoever holds or tests an issue: a Member, or someone known by name only. */
+export type Holder = { memberId: string | null; displayName: string };
+
+export const sameHolder = (a: Holder | null, b: Holder) =>
+  a !== null &&
+  (b.memberId
+    ? a.memberId === b.memberId
+    : !a.memberId && a.displayName === b.displayName);
+
+export const assigneeOf = (issue: SprintIssue): Holder | null =>
+  issue.assignee
+    ? { memberId: issue.memberId, displayName: issue.assignee.displayName }
+    : null;
+
+export const qaOf = (issue: SprintIssue): Holder | null =>
+  issue.qa
+    ? { memberId: issue.qaMemberId, displayName: issue.qa.displayName }
+    : null;
+
 /**
  * Shows each board and each sprint of a Project once. A board can be reached
  * through two Jira Sources (a project key and its own board ID), and Jira

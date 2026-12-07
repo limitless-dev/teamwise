@@ -365,9 +365,22 @@ describe("ConnectionCheckRunner against the simulator", () => {
       /^ATLAS-\d+ names its parent ATLAS-\d+; ATLAS-\d+ lists its \d Sub-tasks?/
     );
 
-    // A sprint's Sub-tasks come back with it: 7 issues and their 5 Sub-tasks.
+    // A sprint's Sub-tasks come back with it: 7 issues and their 8 Sub-tasks.
     expect(results.get("jira.source.js-2.work")!.summary).toContain(
-      "Atlas Sprint 42 holds 12 issues"
+      "Atlas Sprint 42 holds 15 issues"
+    );
+    // The past: the last closed sprint, with what was finished in it told
+    // from what went on into the next one.
+    expect(results.get("jira.source.js-2.past")).toMatchObject({
+      status: "pass",
+      summary:
+        '6 closed sprints of "Atlas Scrum" can be read back. Atlas Sprint 41 held 12 issues: of those that are not Sub-tasks, 7 finished in it and 2 Carried over.',
+    });
+    expect(results.get("jira.source.js-3.past")).toMatchObject({
+      status: "pass",
+    });
+    expect(results.get("jira.source.js-3.past")!.summary).toContain(
+      "the 10 issues resolved in the last 12 weeks will be counted week by week"
     );
     expect(results.get("jira.source.js-2.backlog")!.summary).toContain(
       "holds 4 issues"

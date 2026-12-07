@@ -21,7 +21,11 @@ import {
   jiraUserSchema,
   jiraVersionListSchema,
   type JiraIssue,
+  type JiraSprint,
 } from "./jira.schemas";
+
+/** A board with more closed sprints than this many pages is read no further. */
+const MAX_SPRINT_PAGES = 20;
 
 export type JiraClientOptions = SystemConfig & {
   timeoutMs: number;
@@ -184,13 +188,49 @@ export class JiraClient {
 
   listSprints(
     boardId: number | string,
-    options: { state?: string; maxResults?: number } = {}
+    options: { state?: string; maxResults?: number; startAt?: number } = {}
   ) {
     return this.http.request({
       path: `/rest/agile/1.0/board/${encodeURIComponent(String(boardId))}/sprint`,
-      query: { state: options.state, maxResults: options.maxResults ?? 50 },
+      query: {
+        state: options.state,
+        maxResults: options.maxResults ?? 50,
+        startAt: options.startAt,
+      },
       schema: jiraSprintPageSchema,
     });
+  }
+
+  /**
+   * The closed sprints of a board, the last to close first, up to `limit`.
+   * Jira lists a board's sprints oldest first and has no way to ask for the
+   * end of the list, so the list is read through, a page at a time.
+   */
+  async listClosedSprints(
+    boardId: number | string,
+    limit: number
+  ): Promise<JiraSprint[]> {
+    const pageSize = 50;
+    const closed: JiraSprint[] = [];
+    for (let page = 0; page < MAX_SPRINT_PAGES; page += 1) {
+      const response = await this.listSprints(boardId, {
+        state: "closed",
+        startAt: page * pageSize,
+        maxResults: pageSize,
+      });
+      const { values, isLast } = response.data;
+      closed.push(...values);
+      if (isLast === true || values.length < pageSize) break;
+    }
+    const closedAt = (sprint: JiraSprint) =>
+      Date.parse(sprint.completeDate ?? sprint.endDate ?? "") || 0;
+    return closed
+      .map((sprint, index) => ({ sprint, index }))
+      .sort(
+        (a, b) => closedAt(b.sprint) - closedAt(a.sprint) || b.index - a.index
+      )
+      .slice(0, limit)
+      .map(({ sprint }) => sprint);
   }
 
   /**

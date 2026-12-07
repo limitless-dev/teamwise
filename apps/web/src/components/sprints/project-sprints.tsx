@@ -8,11 +8,12 @@ import { RiskNotes } from "@/components/ai/risk-notes";
 import { ProjectHeading } from "@/components/dashboard/markers";
 
 import { SourceSection } from "./source-section";
-import { tallyTotal } from "./sprint-helpers";
-import { TallyLegend } from "./tally-bar";
-import { WorkloadTable } from "./workload-table";
 
-/** Everything about one Project's sprints, then who is carrying what. */
+/**
+ * Everything about one Project's sprints. What each person carries is on
+ * the Workload page; the issues nobody holds are said here, where they can
+ * be assigned.
+ */
 export function ProjectSprints({
   project,
   headingHidden = false,
@@ -21,13 +22,6 @@ export function ProjectSprints({
   /** True when something else on screen, such as a tab, names the Project. */
   headingHidden?: boolean;
 }) {
-  const people = project.teams.flatMap((team) => team.members);
-  const most = Math.max(
-    0,
-    ...people.map((person) => tallyTotal(person.issueTally))
-  );
-  const showPoints = people.some((person) => person.pointTally !== null);
-  const showQa = people.some((person) => person.qaIssueKeys.length > 0);
   return (
     <div className="flex flex-col gap-8">
       {headingHidden ? (
@@ -60,52 +54,21 @@ export function ProjectSprints({
         ))
       )}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold">Workload</h3>
-            <p className="text-muted-foreground max-w-prose text-sm text-pretty">
-              What each person holds in the active sprints and on boards without
-              sprints, Sub-tasks included. The heaviest load is listed first,
-              and every bar is drawn to the same scale.
-            </p>
-          </div>
-          {most > 0 ? <TallyLegend order="load" /> : null}
-        </div>
-
-        {project.unassigned > 0 ? (
-          <p className="text-warning flex items-center gap-1.5 text-sm">
+      {project.unassigned > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+          <span className="text-warning inline-flex items-center gap-1.5">
             <UserRoundXIcon aria-hidden className="size-4 shrink-0" />
-            <span>
-              {plural(project.unassigned, "issue")}{" "}
-              {project.unassigned === 1 ? "has" : "have"} nobody assigned.
-            </span>
-          </p>
-        ) : null}
-
-        {project.teams.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Nobody has work in this Project yet, and it has no Teams.{" "}
-            <Link
-              to="/settings/projects/$projectId"
-              params={{ projectId: project.projectId }}
-              className="text-foreground underline underline-offset-4"
-            >
-              Add a Team
-            </Link>
-          </p>
-        ) : (
-          project.teams.map((team) => (
-            <WorkloadTable
-              key={team.teamId ?? "none"}
-              team={team}
-              most={most}
-              showPoints={showPoints}
-              showQa={showQa}
-            />
-          ))
-        )}
-      </section>
+            {plural(project.unassigned, "issue")}{" "}
+            {project.unassigned === 1 ? "has" : "have"} nobody assigned.
+          </span>
+          <Link
+            to="/workload"
+            className="text-foreground underline underline-offset-4"
+          >
+            See who has room
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

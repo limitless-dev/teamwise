@@ -406,6 +406,7 @@ export function BulkIssueDialog({
   families,
   moveTargets,
   qaField,
+  hintOf,
   onClose,
 }: {
   /** Null while the dialog is shut. */
@@ -413,6 +414,8 @@ export function BulkIssueDialog({
   families: Array<IssueFamily>;
   moveTargets: Array<MoveTarget>;
   qaField: string | null;
+  /** Said beside each Member an issue can be assigned to; see the form. */
+  hintOf?: (memberId: string) => string | null;
   onClose: (changed: boolean) => void;
 }) {
   return (
@@ -424,7 +427,11 @@ export function BulkIssueDialog({
     >
       <DialogContent>
         {action === null ? null : action === "assign" ? (
-          <AssignIssuesForm families={families} onDone={onClose} />
+          <AssignIssuesForm
+            families={families}
+            hintOf={hintOf}
+            onDone={onClose}
+          />
         ) : (
           <BulkIssueForm
             key={action}

@@ -25,7 +25,7 @@ import {
   SIM_ME_JIRA_REF,
   simJiraKey,
   simJiraPerson,
-  simSprintOf,
+  simSprintsOf,
   type SimJiraIssue,
   type SimPerson,
 } from "./fixtures/world";
@@ -88,9 +88,19 @@ function matchesJql(issue: SimJiraIssue, jql: string): boolean {
   const project = /project\s*=\s*"?([a-z][a-z0-9_]*)"?/.exec(text)?.[1];
   if (project && !issue.key.toLowerCase().startsWith(`${project}-`))
     return false;
-  // A sprint's Sub-tasks come back with it, as they do from real Jira.
+  // A sprint's Sub-tasks come back with it, as they do from real Jira, and
+  // so does an issue that went on from it into a later sprint.
   const sprint = /sprint\s*=\s*(\d+)/.exec(text)?.[1];
-  if (sprint && simSprintOf(issue) !== Number(sprint)) return false;
+  if (sprint && !simSprintsOf(issue).includes(Number(sprint))) return false;
+  const resolvedDays = /resolved\s*>=\s*-(\d+)d/.exec(text)?.[1];
+  if (
+    resolvedDays &&
+    (issue.resolved === null ||
+      Date.parse(issue.resolved.replace("+0000", "Z")) <
+        Date.now() - Number(resolvedDays) * 86_400_000)
+  ) {
+    return false;
+  }
   if (/issuetype\s+in\s+subtaskissuetypes\(\)/.test(text) && !issue.parent) {
     return false;
   }
@@ -189,6 +199,7 @@ function toIssue(issue: SimJiraIssue, withChangelog: boolean) {
       summary: issue.summary,
       created: issue.created,
       updated: issue.updated,
+      resolutiondate: issue.resolved,
       status: {
         id: status.id,
         name: status.name,
@@ -465,6 +476,8 @@ export class SimJiraController {
       assignee: null,
       qa: null,
       sprint: null,
+      closedSprints: [],
+      resolved: null,
       parent: null,
       links: [],
       created: now(),
@@ -544,6 +557,7 @@ export class SimJiraController {
     issue.statusChangedBy = SIM_ME_JIRA_REF;
     issue.status = target.name;
     issue.statusChanged = now();
+    issue.resolved = target.category === "done" ? now() : null;
     issue.updated = now();
   }
 
@@ -646,7 +660,12 @@ export class SimJiraController {
   }
 
   @Get("agile/1.0/board/:id/sprint")
-  sprints(@Param("id") id: string, @Query("state") state?: string) {
+  sprints(
+    @Param("id") id: string,
+    @Query("state") state?: string,
+    @Query("startAt") startAt?: string,
+    @Query("maxResults") maxResults?: string
+  ) {
     const board = this.findBoard(id);
     if (board.type !== "scrum") {
       // What real Jira answers for a kanban board.
@@ -657,7 +676,9 @@ export class SimJiraController {
     return paged(
       sprints.filter(
         (sprint) => !states || states.includes(String(sprint.state))
-      )
+      ),
+      toInt(startAt, 0),
+      toInt(maxResults, 50)
     );
   }
 

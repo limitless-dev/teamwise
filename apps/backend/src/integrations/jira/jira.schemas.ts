@@ -87,6 +87,21 @@ export const JIRA_WORK_FIELDS = [
   "issuelinks",
 ] as const;
 
+/**
+ * What is asked of an issue of a sprint that has closed, or of one resolved
+ * a while ago: who holds it and whether it was finished. Story points are
+ * added by whoever knows their field.
+ */
+export const JIRA_PAST_FIELDS = [
+  "summary",
+  "status",
+  "issuetype",
+  "assignee",
+  "parent",
+  "created",
+  "resolutiondate",
+] as const;
+
 /** An issue as Jira names it inside another: its parent, a Sub-task, a link. */
 const jiraIssueRefSchema = z.object({
   key: z.string(),
@@ -113,6 +128,8 @@ export const jiraIssueSchema = z.object({
     summary: z.string().nullish(),
     updated: z.string().nullish(),
     created: z.string().nullish(),
+    /** When a resolution was set. Absent unless asked for, or unresolved. */
+    resolutiondate: z.string().nullish(),
     status: z
       .object({
         name: z.string(),

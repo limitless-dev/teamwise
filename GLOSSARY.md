@@ -117,11 +117,11 @@ The one thing an open **Merge Request** is waiting on, the first of these that h
 _Avoid_: State, stage, health
 
 **Backlog**:
-The open issues of a scrum board that are in no active or upcoming sprint, in the order the board ranks them. It is planned work, so nothing in it counts toward a **Member**'s workload or the lead's attention.
+The open issues of a scrum board that are in no active or upcoming sprint, in the order the board ranks them. It is planned work, so nothing in it counts toward anyone's **Workload** or the lead's attention.
 _Avoid_: Icebox, unplanned, open issues
 
 **Sub-task**:
-An issue that belongs to one parent issue, usually a story, and carries one person's part of it. It is wherever its parent is: in the same sprint, or the **Backlog**. A sprint's progress counts parents; a **Member**'s workload counts the **Sub-tasks** they hold.
+An issue that belongs to one parent issue, usually a story, and carries one person's part of it. It is wherever its parent is: in the same sprint, or the **Backlog**. A sprint's progress counts parents; a person's **Workload** counts the **Sub-tasks** they hold.
 _Avoid_: Task (a Jira issue type of its own), child issue
 
 **Workload**:
@@ -129,8 +129,12 @@ What a person is carrying now, across every **Project**: the issues assigned to 
 _Avoid_: Capacity, utilisation, allocation, performance
 
 **Usual** (of a person's **Workload**):
-How many issues a person has held in a sprint, finished ones included, averaged over the last closed sprints. What they hold in the active sprint is set beside it and marked when it is well above. It is the person's own past: nobody's **Usual** is set beside another's, and one sprint above it is not a **Strain signal**.
+How many issues a person has held in a sprint, finished ones included, averaged over the last closed sprints they were part of. What they hold in the active sprint is set beside it and marked when it is well above. It is the person's own past: nobody's **Usual** is set beside another's, and one sprint above it is not a **Strain signal**. Work on a board without sprints has none.
 _Avoid_: Capacity, baseline, norm, average load
+
+**Carried over**:
+Said of an issue that was not done when its sprint closed and went on into a later one. A closed sprint's issues are either finished in it or **Carried over**; both are counted for a **Team** or a **Project**, never for a person.
+_Avoid_: Spillover, rolled over, unfinished, slipped
 
 **Part**:
 The share of a story a **Sub-task** says it is, read from how its summary opens: the team writes "frontend - <story>" and "backend - <story>". A **Part** may be a **Discipline** or anything else the team writes there, and a **Sub-task** whose summary opens with none has none.

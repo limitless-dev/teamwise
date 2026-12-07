@@ -17,3 +17,4 @@ export * from "./releases";
 export * from "./settings";
 export * from "./sprints";
 export * from "./tests";
+export * from "./workload";

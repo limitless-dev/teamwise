@@ -16,6 +16,7 @@ import type {
   TestsView,
   TimelineView,
   VulnerabilitiesView,
+  WorkloadView,
 } from "@teamwise/contracts";
 
 import { apiClient } from "@/lib/api/client";
@@ -42,6 +43,8 @@ export const mergeRequestsQueryOptions = () =>
   dashboard<MergeRequestsView>("merge-requests", "/merge-requests");
 export const sprintsQueryOptions = () =>
   dashboard<SprintsView>("sprints", "/sprints");
+export const workloadQueryOptions = () =>
+  dashboard<WorkloadView>("workload", "/workload");
 export const releasesQueryOptions = () =>
   dashboard<ReleasesView>("releases", "/releases");
 export const timelineQueryOptions = () =>
@@ -56,6 +59,7 @@ export const useAttention = () => useQuery(attentionQueryOptions());
 export const useEnvironments = () => useQuery(environmentsQueryOptions());
 export const useMergeRequests = () => useQuery(mergeRequestsQueryOptions());
 export const useSprints = () => useQuery(sprintsQueryOptions());
+export const useWorkload = () => useQuery(workloadQueryOptions());
 export const useReleases = () => useQuery(releasesQueryOptions());
 export const useTimeline = () => useQuery(timelineQueryOptions());
 export const useTests = () => useQuery(testsQueryOptions());

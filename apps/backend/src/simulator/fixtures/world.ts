@@ -251,16 +251,27 @@ export const SIM_DIRECTORY: SimPerson[] = [
 
 // ── Jira ────────────────────────────────────────────────────────────────────
 
+/** How long ago a closed Atlas sprint ended: two weeks apart, 41 the latest. */
+const sprintEnded = (id: number) => (10 + 14 * (41 - id)) * DAY;
+
+const closedSprint = (id: number, goal: string) => ({
+  id,
+  name: `Atlas Sprint ${id}`,
+  state: "closed",
+  startDate: jiraTime(sprintEnded(id) + 14 * DAY),
+  endDate: jiraTime(sprintEnded(id)),
+  completeDate: jiraTime(sprintEnded(id)),
+  goal,
+});
+
+// Oldest first, the order Jira lists a board's sprints in.
 const ATLAS_SPRINTS: Array<Record<string, unknown>> = [
-  {
-    id: 41,
-    name: "Atlas Sprint 41",
-    state: "closed",
-    startDate: jiraTime(24 * DAY),
-    endDate: jiraTime(10 * DAY),
-    completeDate: jiraTime(10 * DAY),
-    goal: "Payments hardening",
-  },
+  closedSprint(36, "Invoices in the new renderer"),
+  closedSprint(37, "Roles and permissions"),
+  closedSprint(38, "Roles and permissions, second half"),
+  closedSprint(39, "Search"),
+  closedSprint(40, "Billing fixes"),
+  closedSprint(41, "Payments hardening"),
   {
     id: 42,
     name: "Atlas Sprint 42",
@@ -270,6 +281,85 @@ const ATLAS_SPRINTS: Array<Record<string, unknown>> = [
     goal: "Self-service onboarding",
   },
   { id: 43, name: "Atlas Sprint 43", state: "future" },
+];
+
+type PastPerson = keyof typeof PEOPLE | "me";
+
+/**
+ * What the closed sprints held: [last sprint, who, type, summary, points,
+ * the sprint it was first in when that was an earlier one]. Enough for each
+ * person to have a Usual, and for a few issues to have been Carried over.
+ */
+const ATLAS_PAST: Array<
+  [number, PastPerson, string, string, number | null, number?]
+> = [
+  [36, "nora", "Story", "Invoice preview in the new renderer", 5],
+  [36, "nora", "Story", "Download an invoice as PDF", 3],
+  [36, "nora", "Bug", "Invoice totals wrap on small screens", 1],
+  [36, "omar", "Story", "Render invoices from templates", 8],
+  [36, "omar", "Task", "Move the invoice fonts to the asset store", 2],
+  [36, "lina", "Task", "Regression suite for the invoice renderer", 3],
+  [36, "lina", "Bug", "Invoice dates off by one in UTC+3", 2],
+  [36, "me", "Task", "Decide the invoice template format", 2],
+  [37, "nora", "Story", "Roles list for account owners", 5],
+  [37, "nora", "Story", "Invite a teammate with a role", 5],
+  [37, "nora", "Bug", "Role names are cut off in the table", 1],
+  [37, "omar", "Story", "Store roles and their permissions", 8],
+  [37, "omar", "Task", "Seed the default roles", 2],
+  [37, "lina", "Task", "Test plan for roles and permissions", 3],
+  [37, "me", "Story", "Permission checks on the billing API", 5],
+  [37, "me", "Task", "Review the roles data model", 1],
+  [38, "nora", "Story", "Edit a teammate's role", 5],
+  [38, "nora", "Story", "Remove a teammate", 3],
+  [38, "nora", "Bug", "Role change does not show until reload", 2],
+  // Started in sprint 37 and finished in 38: Carried over once.
+  [38, "nora", "Story", "Custom roles", 8, 37],
+  [38, "omar", "Story", "Permission checks on the accounts API", 5],
+  [38, "omar", "Bug", "Owner role can be removed from the last owner", 3],
+  [38, "lina", "Task", "Automate the role change tests", 3],
+  [38, "lina", "Bug", "Invited teammate lands on an empty page", 2],
+  [38, "me", "Task", "Write up the permission model", 2],
+  [39, "nora", "Story", "Search box in the header", 5],
+  [39, "nora", "Story", "Search results page", 5],
+  [39, "omar", "Story", "Index accounts for search", 8],
+  [39, "omar", "Story", "Index invoices for search", 5],
+  [39, "omar", "Bug", "Search ignores accents", 2],
+  [39, "lina", "Task", "Test data for search", 2],
+  [39, "lina", "Bug", "Search results repeat an account", 2],
+  [39, "me", "Task", "Choose the search engine", 3],
+  [39, "me", "Bug", "Search times out on large accounts", 3],
+  [40, "nora", "Story", "Filter search results by type", 5],
+  [40, "nora", "Bug", "VAT field accepts letters", 2],
+  [40, "nora", "Bug", "Billing address loses its second line", 1],
+  [40, "omar", "Story", "Recalculate VAT when the country changes", 5],
+  // Two sprints in the making.
+  [40, "omar", "Task", "Archive invoices older than seven years", 5, 39],
+  [40, "lina", "Task", "Regression suite for billing", 3],
+  [40, "lina", "Bug", "Credit note PDF has no number", 2],
+  [40, "me", "Bug", "Proration is wrong on a plan downgrade", 3],
+  [41, "nora", "Story", "Show a failed payment in the account", 5],
+  [41, "nora", "Bug", "Card form loses focus on error", 2],
+  [41, "omar", "Story", "Webhook for failed payments", 5],
+  [41, "lina", "Task", "Test payment retries against the sandbox", 3],
+  [41, "lina", "Bug", "Retry email is sent twice", 2],
+  [41, "me", "Task", "Agree the retry schedule with finance", 1],
+];
+
+/**
+ * Done on the board without sprints, as [days ago, who, type, summary]:
+ * what a week-by-week count is made from.
+ */
+const NOVA_PAST: Array<[number, PastPerson, string, string]> = [
+  [2, "omar", "Bug", "Order list flickers when it reloads"],
+  [6, "nora", "Story", "Pull to refresh on the order list"],
+  [9, "omar", "Story", "Cache the order list on the device"],
+  [15, "lina", "Bug", "Login button hidden behind the keyboard"],
+  [16, "omar", "Task", "Upgrade the push notification library"],
+  [24, "nora", "Story", "Order details screen"],
+  [31, "omar", "Bug", "Crash when an order has no items"],
+  [33, "lina", "Task", "Device matrix for the 1.8 tests"],
+  [45, "omar", "Story", "Sign in with a one-time code"],
+  [58, "nora", "Story", "Order status badges"],
 ];
 
 export const SIM_JIRA = {
@@ -368,10 +458,13 @@ export const SIM_JIRA = {
       due: -2 * DAY,
       qa: LINA_JIRA,
     }),
+    // Not finished in two sprints running: Carried over twice.
     issue("ATLAS-147", "Bug", "Invoice PDF shows the wrong VAT number", {
       status: "To Do",
       assignee: ME_JIRA,
       sprint: 42,
+      closedSprints: [40, 41],
+      created: 40 * DAY,
       updated: 2 * DAY,
       statusChanged: 8 * DAY,
       points: 2,
@@ -409,6 +502,8 @@ export const SIM_JIRA = {
       status: "In Progress",
       assignee: jiraRef(PEOPLE.omar.jira, PEOPLE.omar.name),
       sprint: 42,
+      closedSprints: [41],
+      created: 20 * DAY,
       updated: 4 * DAY,
       statusChanged: 6 * DAY,
       points: 5,
@@ -472,6 +567,28 @@ export const SIM_JIRA = {
         statusChanged: 6 * DAY,
       }
     ),
+    // One person holding every part of a task: more than he usually does.
+    issue("ATLAS-177", "Sub-task", "backend - Audit log for role changes", {
+      status: "In Progress",
+      assignee: jiraRef(PEOPLE.omar.jira, PEOPLE.omar.name),
+      parent: "ATLAS-156",
+      updated: 1 * DAY,
+      statusChanged: 2 * DAY,
+    }),
+    issue("ATLAS-178", "Sub-task", "frontend - Audit log for role changes", {
+      status: "To Do",
+      assignee: jiraRef(PEOPLE.omar.jira, PEOPLE.omar.name),
+      parent: "ATLAS-156",
+      updated: 4 * DAY,
+      statusChanged: 4 * DAY,
+    }),
+    issue("ATLAS-179", "Sub-task", "Migrate the old role change records", {
+      status: "To Do",
+      assignee: jiraRef(PEOPLE.omar.jira, PEOPLE.omar.name),
+      parent: "ATLAS-156",
+      updated: 4 * DAY,
+      statusChanged: 4 * DAY,
+    }),
     // Planned into the sprint that has not started.
     issue("ATLAS-164", "Story", "Onboarding wizard: connect a payment method", {
       status: "To Do",
@@ -564,6 +681,7 @@ export const SIM_JIRA = {
       statusChanged: 4 * DAY,
       priority: "High",
     }),
+    ...pastIssues(),
   ] as SimJiraIssue[],
 
   comments: {
@@ -641,6 +759,10 @@ export type SimJiraIssue = {
   qa: ReturnType<typeof jiraRef> | null;
   /** Its own sprint. A Sub-task has none: it is wherever its parent is. */
   sprint: number | null;
+  /** The sprints it was in before that one and was not finished in. */
+  closedSprints: number[];
+  /** When it was resolved. Null while it is not done. */
+  resolved: string | null;
   /** The key of the issue a Sub-task belongs to. */
   parent: string | null;
   links: SimJiraLink[];
@@ -667,12 +789,15 @@ function issue(
     status: string;
     assignee: ReturnType<typeof jiraRef> | null;
     sprint?: number | null;
+    closedSprints?: number[];
     parent?: string;
     qa?: ReturnType<typeof jiraRef>;
     links?: SimJiraLink[];
     /** How long ago, in milliseconds. */
     updated: number;
     statusChanged: number;
+    /** How long ago it was made. Omitted: three days before that change. */
+    created?: number;
     points?: number;
     priority?: string;
     flagged?: boolean;
@@ -689,9 +814,13 @@ function issue(
     assignee: options.assignee,
     qa: options.qa ?? null,
     sprint: options.sprint ?? null,
+    closedSprints: options.closedSprints ?? [],
+    // The simulated workflow sets a resolution on Done, as Jira's own does.
+    resolved:
+      options.status === "Done" ? jiraTime(options.statusChanged) : null,
     parent: options.parent ?? null,
     links: options.links ?? [],
-    created: jiraTime(options.statusChanged + 3 * DAY),
+    created: jiraTime(options.created ?? options.statusChanged + 3 * DAY),
     updated: jiraTime(options.updated),
     statusChanged: jiraTime(options.statusChanged),
     previousStatus: options.status === "To Do" ? "Backlog" : "To Do",
@@ -704,11 +833,51 @@ function issue(
   };
 }
 
-/** The sprint an issue is in: a Sub-task's is its parent's. */
-export function simSprintOf(issue: SimJiraIssue): number | null {
-  if (!issue.parent) return issue.sprint;
-  const parent = SIM_JIRA.issues.find((other) => other.key === issue.parent);
-  return parent ? parent.sprint : null;
+/**
+ * Every sprint an issue is or was in, which is what Jira's `sprint = 41`
+ * asks about: an issue Carried over is found under each sprint it passed
+ * through.
+ */
+export function simSprintsOf(issue: SimJiraIssue): number[] {
+  const own = issue.parent
+    ? SIM_JIRA.issues.find((other) => other.key === issue.parent)
+    : issue;
+  if (!own) return [];
+  return [...own.closedSprints, ...(own.sprint === null ? [] : [own.sprint])];
+}
+
+function pastIssues(): SimJiraIssue[] {
+  const person = (who: PastPerson) =>
+    who === "me" ? ME_JIRA : jiraRef(PEOPLE[who].jira, PEOPLE[who].name);
+  const atlas = ATLAS_PAST.map(
+    ([sprint, who, type, summary, points, from], index) => {
+      // Finished some days before its last sprint closed.
+      const resolved = sprintEnded(sprint) + (1 + (index % 9)) * DAY;
+      return issue(`ATLAS-${60 + index}`, type, summary, {
+        status: "Done",
+        assignee: person(who),
+        sprint,
+        closedSprints: from
+          ? Array.from({ length: sprint - from }, (_, step) => from + step)
+          : [],
+        updated: resolved,
+        statusChanged: resolved,
+        // Made while the first sprint it was in was being planned.
+        created: sprintEnded(from ?? sprint) + 16 * DAY,
+        points: points ?? undefined,
+      });
+    }
+  );
+  const nova = NOVA_PAST.map(([days, who, type, summary], index) =>
+    issue(`NOVA-${20 + index}`, type, summary, {
+      status: "Done",
+      assignee: person(who),
+      sprint: null,
+      updated: days * DAY,
+      statusChanged: days * DAY,
+    })
+  );
+  return [...atlas, ...nova];
 }
 
 /** The simulated lead as a Jira user, for writes made through the simulator. */

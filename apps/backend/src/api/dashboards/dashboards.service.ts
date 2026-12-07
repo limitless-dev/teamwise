@@ -18,6 +18,7 @@ import type {
   TimelineView,
   VulnerabilitiesView,
   Workload,
+  WorkloadView,
 } from "@teamwise/contracts";
 
 import { RefreshService } from "../../collect/refresh.service";
@@ -56,11 +57,16 @@ import {
   type PriorityFacts,
 } from "./attention-priority";
 import {
+  assigneeOf,
   currentIssues,
   daysSince,
   enrichSources,
+  qaOf,
+  sameHolder,
   withoutRepeats,
+  type Holder,
 } from "./sprint-enrichment";
+import { buildWorkload, pastWithoutRepeats } from "./workload";
 
 const DAY_MS = 86_400_000;
 const plural = (count: number, one: string, many = `${one}s`) =>
@@ -193,7 +199,7 @@ export class DashboardsService {
     };
   }
 
-  // ── Sprints and workload ──────────────────────────────────────────────────
+  // ── Sprints ───────────────────────────────────────────────────────────────
 
   private async loadSprints(settings: Settings, workspace: Workspace) {
     return (await this.loadSprintWork(settings, workspace)).byProject;
@@ -219,7 +225,56 @@ export class DashboardsService {
         ];
       })
     );
-    return { byProject, qaField: snapshot?.qaField ?? null };
+    // The past of the same Jira Sources (ADR 0004), each board and each
+    // closed sprint once.
+    const pastByProject = new Map(
+      workspace.projects.map((project) => {
+        const sourceIds = new Set(project.jiraSources.map((s) => s.id));
+        const collected =
+          snapshot?.projects.find((p) => p.projectId === project.id)?.history ??
+          [];
+        return [
+          project.id,
+          pastWithoutRepeats(
+            collected.filter((board) => sourceIds.has(board.jiraSourceId))
+          ),
+        ];
+      })
+    );
+    return { byProject, pastByProject, qaField: snapshot?.qaField ?? null };
+  }
+
+  // ── Workload ──────────────────────────────────────────────────────────────
+
+  async workload(): Promise<WorkloadView> {
+    const [settings, workspace] = await Promise.all([
+      this.settings.get(),
+      loadWorkspace(this.prisma),
+    ]);
+    const [{ byProject, pastByProject, qaField }, mergeRequests] =
+      await Promise.all([
+        this.loadSprintWork(settings, workspace),
+        this.loadMergeRequests(settings, workspace),
+      ]);
+    const { thresholds } = settings;
+    return {
+      ...buildWorkload({
+        workspace,
+        work: workspace.projects.map((project) => ({
+          project,
+          sources: byProject.get(project.id) ?? [],
+          past: pastByProject.get(project.id) ?? [],
+        })),
+        openMergeRequests: mergeRequests.open,
+        thresholds,
+        placeholders: settings.placeholders,
+      }),
+      usualSprints: thresholds.usualSprints,
+      aboveUsualPercent: thresholds.aboveUsualPercent,
+      stalledAfterDays: thresholds.stalledIssueDays,
+      qaField,
+      freshness: await this.refresh.freshness(["sprints", "mergeRequests"]),
+    };
   }
 
   async sprints(): Promise<SprintsView> {
@@ -836,24 +891,6 @@ export class DashboardsService {
 }
 
 /** Someone an issue names, as its assignee or as its QA. */
-type Holder = { memberId: string | null; displayName: string };
-
-const sameHolder = (a: Holder | null, b: Holder) =>
-  a !== null &&
-  (b.memberId
-    ? a.memberId === b.memberId
-    : !a.memberId && a.displayName === b.displayName);
-
-const assigneeOf = (issue: SprintIssue): Holder | null =>
-  issue.assignee
-    ? { memberId: issue.memberId, displayName: issue.assignee.displayName }
-    : null;
-
-const qaOf = (issue: SprintIssue): Holder | null =>
-  issue.qa
-    ? { memberId: issue.qaMemberId, displayName: issue.qa.displayName }
-    : null;
-
 /**
  * What each person in a Project is carrying, grouped by Team. Someone
  * carries the issues assigned to them; the ones they are the QA of are

@@ -37,11 +37,11 @@ function SprintsPage() {
   return (
     <Page
       className="max-w-7xl"
-      title="Sprints and workload"
+      title="Sprints"
       description={
         view
-          ? `How each active sprint is going, what is planned next and waits in the Backlog, and what each person is carrying. An issue counts as stalled when it is in progress, with no status change for over ${view.stalledAfterDays} days.`
-          : "How each active sprint is going, what is planned next, and what each person is carrying."
+          ? `How each active sprint is going, what is planned next and what waits in the Backlog. An issue counts as stalled when it is in progress, with no status change for over ${view.stalledAfterDays} days.`
+          : "How each active sprint is going, what is planned next and what waits in the Backlog."
       }
       freshness={view?.freshness}
     >
@@ -66,8 +66,7 @@ function SprintsPage() {
             </EmptyMedia>
             <EmptyTitle>No Projects yet</EmptyTitle>
             <EmptyDescription>
-              Add a Project with a Jira Source to see its sprints here, and
-              Teams with Members to see their workload.
+              Add a Project with a Jira Source to see its sprints here.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

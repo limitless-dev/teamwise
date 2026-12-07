@@ -206,6 +206,20 @@ function SettingsForm({ settings }: { settings: Settings }) {
                   "...and nobody else holds this much. Less than this of an Area is not Knowledge of it.",
                 unit: "%",
               },
+              {
+                name: "usualSprints",
+                label: "A person's Usual",
+                description:
+                  "How many issues someone held per sprint, averaged over this many of the last closed sprints...",
+                unit: "sprints",
+              },
+              {
+                name: "aboveUsualPercent",
+                label: "Above their Usual",
+                description:
+                  "...and what they hold now is marked on the Workload page from this share of it, when that is at least two issues more.",
+                unit: "%",
+              },
             ] as const
           ).map(({ name, label, description, unit }) => {
             const id = `threshold-${name}`;

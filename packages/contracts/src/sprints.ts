@@ -6,7 +6,7 @@ import { jiraSourceKindSchema } from "./projects";
 import { freshnessSchema } from "./refresh";
 
 /** Someone Jira names on an issue, who may or may not be a Member. */
-const issuePersonSchema = z.object({
+export const issuePersonSchema = z.object({
   username: z.string().nullable(),
   displayName: z.string(),
 });
@@ -70,7 +70,7 @@ export const sprintIssueSchema = z.object({
 });
 export type SprintIssue = z.infer<typeof sprintIssueSchema>;
 
-const tallySchema = z.object({
+export const tallySchema = z.object({
   todo: z.number(),
   inProgress: z.number(),
   done: z.number(),

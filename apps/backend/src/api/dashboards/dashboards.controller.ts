@@ -13,6 +13,7 @@ import {
   type TestsView,
   type TimelineView,
   type VulnerabilitiesView,
+  type WorkloadView,
 } from "@teamwise/contracts";
 
 import { RefreshService } from "../../collect/refresh.service";
@@ -60,6 +61,11 @@ export class DashboardsController {
   @Get("sprints")
   sprints(): Promise<SprintsView> {
     return this.dashboards.sprints();
+  }
+
+  @Get("workload")
+  workload(): Promise<WorkloadView> {
+    return this.dashboards.workload();
   }
 
   @Get("releases")

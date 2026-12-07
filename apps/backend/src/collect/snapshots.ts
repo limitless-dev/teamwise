@@ -6,6 +6,7 @@ import {
   coverageSchema,
   gapSchema,
   issueDirectorySchema,
+  issuePersonSchema,
   jiraSourceWorkSchema,
   jiraVersionSchema,
   mergeRequestSchema,
@@ -13,6 +14,7 @@ import {
   repositoryReleasesSchema,
   repositoryTestsSchema,
   repositoryVulnerabilitiesSchema,
+  timestampSchema,
 } from "@teamwise/contracts";
 
 // What each collector stores. Views are assembled from these plus the
@@ -64,6 +66,57 @@ export const mergeRequestsSnapshotSchema = z.object({
 });
 export type MergeRequestsSnapshot = z.infer<typeof mergeRequestsSnapshotSchema>;
 
+/**
+ * An issue of a sprint that has closed, or one resolved a while ago: only
+ * what its outcome and its holder are read from.
+ */
+export const pastIssueSchema = z.object({
+  key: z.string(),
+  summary: z.string(),
+  type: z.string().nullable(),
+  /** The issue this one is a Sub-task of. */
+  parentKey: z.string().nullable(),
+  /** Who held it when teamwise read it, as Jira names them. */
+  assignee: issuePersonSchema.nullable(),
+  points: z.number().nullable(),
+  /** Done, as Jira had it when teamwise read it. */
+  done: z.boolean(),
+  /** Null: not resolved, or a workflow that sets no resolution. */
+  resolvedAt: timestampSchema.nullable(),
+});
+export type PastIssue = z.infer<typeof pastIssueSchema>;
+
+export const closedSprintSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  startDate: timestampSchema.nullable(),
+  /** When it was closed, or was to end when Jira does not say. */
+  closedAt: timestampSchema.nullable(),
+  issues: z.array(pastIssueSchema),
+  /**
+   * What it was read with (see `pastReadAs`) and when. A closed sprint is
+   * kept between collections, and read again when teamwise would read it
+   * differently or the reading is a week old.
+   */
+  readAs: z.string().default(""),
+  readAt: timestampSchema.nullable().default(null),
+});
+export type ClosedSprint = z.infer<typeof closedSprintSchema>;
+
+/** The past of one board, or of a Jira project that has no board (ADR 0004). */
+export const boardHistorySchema = z.object({
+  jiraSourceId: z.string(),
+  /** Null: a Jira project without a board. */
+  boardId: z.number().int().nullable(),
+  boardName: z.string(),
+  /** Newest first. Empty for a board without sprints. */
+  closedSprints: z.array(closedSprintSchema),
+  /** Without sprints: the issues resolved in the weeks read. */
+  resolved: z.array(pastIssueSchema),
+  hasSprints: z.boolean(),
+});
+export type BoardHistory = z.infer<typeof boardHistorySchema>;
+
 export const sprintsSnapshotSchema = z.object({
   /** The name of Jira's QA field, when it has one teamwise found. */
   qaField: z.string().nullable().default(null),
@@ -71,6 +124,8 @@ export const sprintsSnapshotSchema = z.object({
     z.object({
       projectId: z.string(),
       sources: z.array(jiraSourceWorkSchema),
+      /** Absent in a snapshot stored before teamwise read the past. */
+      history: z.array(boardHistorySchema).default([]),
     })
   ),
 });

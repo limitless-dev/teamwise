@@ -32,6 +32,7 @@ import type {
   TestsView,
   TimelineView,
   VulnerabilitiesView,
+  WorkloadView,
 } from "@teamwise/contracts";
 import { STANDARD_FLOW } from "@teamwise/contracts";
 
@@ -298,8 +299,8 @@ describe("Dashboards, actions and AI", () => {
     const sprint = atlas.sources[0]!.boards[0]!.activeSprints[0]!;
 
     expect(sprint.name).toBe("Atlas Sprint 42");
-    // The sprint holds 7 issues and their 5 Sub-tasks; the tally counts the 7.
-    expect(sprint.issues).toHaveLength(12);
+    // The sprint holds 7 issues and their 8 Sub-tasks; the tally counts the 7.
+    expect(sprint.issues).toHaveLength(15);
     expect(sprint.issueTally).toEqual({ todo: 2, inProgress: 4, done: 1 });
     // Story points are found by the field's name, not a fixed field ID.
     expect(sprint.pointTally).toEqual({ todo: 7, inProgress: 21, done: 3 });
@@ -402,6 +403,196 @@ describe("Dashboards, actions and AI", () => {
     ).toEqual([]);
   });
 
+  it("shows what each person holds across Projects beside their own Usual", async () => {
+    const view = await get<WorkloadView>("/workload");
+    const person = (name: string) =>
+      view.people.find((one) => one.displayName === name)!;
+    const keys = (issues: Array<{ key: string }>) =>
+      issues.map((issue) => issue.key).sort();
+
+    // The heaviest load first, whoever is a Member and whoever is not.
+    expect(view.people.map((one) => one.displayName)).toEqual([
+      "Omar Rahman",
+      "Nora Haddad",
+      "Sam Lead (simulated)",
+      "Lina Park",
+    ]);
+
+    // Omar holds a task and every Sub-task of it: 5 issues, where he held
+    // 2.3 a sprint over the six sprints before. That is marked.
+    const omar = person("Omar Rahman");
+    expect(omar).toMatchObject({
+      memberId: null,
+      issueTally: { todo: 2, inProgress: 3, done: 0 },
+      held: 5,
+      usual: 2.3,
+      aboveUsual: true,
+    });
+    expect(omar.past).toHaveLength(1);
+    expect(omar.past[0]).toMatchObject({
+      projectName: "Atlas",
+      boardName: "Atlas Scrum",
+      usual: 2.3,
+      heldNow: 5,
+    });
+    // Oldest first. A task two sprints in the making counts in both. The
+    // task Carried over from sprint 41 counts there too, without the
+    // Sub-tasks it was given after that sprint had closed.
+    expect(omar.past[0]!.sprints.map((sprint) => sprint.held)).toEqual([
+      2, 2, 2, 4, 2, 2,
+    ]);
+    expect(
+      omar.issues.map((issue) => [issue.key, issue.carriedOver]).sort()
+    ).toEqual([
+      ["ATLAS-151", 0],
+      ["ATLAS-156", 1],
+      ["ATLAS-177", 0],
+      ["ATLAS-178", 0],
+      ["ATLAS-179", 0],
+    ]);
+    // A person's past says how much they held, and nothing of what was
+    // finished: that is said of a Team or a Project only.
+    expect(Object.keys(omar.past[0]!.sprints[0]!).sort()).toEqual([
+      "closedAt",
+      "counted",
+      "held",
+      "id",
+      "name",
+    ]);
+
+    const noraLoad = person("Nora Haddad");
+    expect(noraLoad).toMatchObject({
+      memberId: nora.id,
+      projectIds: [project.id],
+      held: 2,
+      usual: 3.2,
+      aboveUsual: false,
+    });
+    expect(noraLoad.teamIds).toHaveLength(1);
+    // Planned is not current: the next sprint's work is beside the load.
+    expect(keys(noraLoad.plannedNext)).toEqual(["ATLAS-165"]);
+    expect(keys(noraLoad.issues)).toEqual(["ATLAS-143", "ATLAS-171"]);
+
+    // An issue says where it sits and how many sprints it has been through.
+    expect(
+      person("Sam Lead (simulated)").issues.find(
+        (issue) => issue.key === "ATLAS-147"
+      )
+    ).toMatchObject({
+      projectName: "Atlas",
+      sprint: { id: 42, name: "Atlas Sprint 42" },
+      carriedOver: 2,
+    });
+    // What someone tests is beside their load, not in it.
+    const lina = person("Lina Park");
+    expect(keys(lina.toTest)).toEqual(["ATLAS-142", "ATLAS-143"]);
+    expect(keys(lina.issues)).toEqual(["ATLAS-152", "ATLAS-173"]);
+
+    expect(keys(view.unassigned)).toEqual([
+      "ATLAS-155",
+      "ATLAS-172",
+      "ATLAS-174",
+      "ATLAS-175",
+    ]);
+    expect(view).toMatchObject({ usualSprints: 6, aboveUsualPercent: 150 });
+    expect(view.freshness.map((entry) => entry.kind)).toEqual([
+      "sprints",
+      "mergeRequests",
+    ]);
+  });
+
+  it("counts what the Project and its Team finished and Carried over, sprint by sprint", async () => {
+    const view = await get<WorkloadView>("/workload");
+    // Atlas's second board sees the same sprints; they are counted once.
+    expect(view.outcomes).toHaveLength(1);
+    const [board] = view.outcomes;
+    expect(board).toMatchObject({ boardName: "Atlas Scrum", by: "sprints" });
+    expect(board!.periods.map((period) => period.name)).toEqual(
+      [36, 37, 38, 39, 40, 41].map((id) => `Atlas Sprint ${id}`)
+    );
+    const counts = (name: string) =>
+      board!.rows
+        .find((row) => row.name === name)!
+        .outcomes.map((outcome) => [outcome.finished, outcome.carriedOver]);
+
+    expect(board!.rows.map((row) => [row.name, row.whole])).toEqual([
+      ["Atlas", true],
+      ["Platform", false],
+      ["Not in a Team", false],
+    ]);
+    // Stories and tasks, not their Sub-tasks. An issue finished a sprint
+    // later is Carried over from the first and finished in the second.
+    expect(counts("Atlas")).toEqual([
+      [8, 0],
+      [8, 1],
+      [9, 0],
+      [9, 1],
+      [8, 1],
+      [7, 2],
+    ]);
+    expect(counts("Platform")).toEqual([
+      [3, 0],
+      [3, 1],
+      [4, 0],
+      [2, 0],
+      [3, 0],
+      [3, 0],
+    ]);
+    expect(board!.rows[0]!.outcomes.at(-1)).toEqual({
+      finished: 7,
+      carriedOver: 2,
+      finishedPoints: 26,
+      carriedOverPoints: 7,
+    });
+  });
+
+  it("keeps a closed sprint as it was first read, and applies the Usual's settings without collecting again", async () => {
+    const heldBy = async (name: string) => {
+      const view = await get<WorkloadView>("/workload");
+      return view.people
+        .find((one) => one.displayName === name)!
+        .past[0]!.sprints.map((sprint) => sprint.held);
+    };
+    const reassign = (to: unknown) =>
+      call<JiraBulkResult>("POST", "/actions/jira/bulk", {
+        issueKeys: ["ATLAS-131"],
+        change: { type: "assign", to },
+      });
+    const before = await heldBy("Nora Haddad");
+
+    // A story Nora finished in sprint 41 is handed to someone else long
+    // after. The closed sprint is not read again, so it still counts for
+    // whoever held it when teamwise read it (ADR 0004).
+    await reassign({ who: "me" });
+    await refresh();
+    expect(await heldBy("Nora Haddad")).toEqual(before);
+    await reassign({ who: "member", memberId: nora.id });
+
+    const settings = await get<Settings>("/settings");
+    await call("PUT", "/settings", {
+      ...settings,
+      thresholds: {
+        ...settings.thresholds,
+        usualSprints: 3,
+        aboveUsualPercent: 200,
+      },
+    });
+    // Over the last three sprints alone Omar held 2.7, and 5 is not twice
+    // as much.
+    const view = await get<WorkloadView>("/workload");
+    const omar = view.people.find((one) => one.displayName === "Omar Rahman")!;
+    expect(omar).toMatchObject({ usual: 2.7, held: 5, aboveUsual: false });
+    expect(omar.past[0]!.sprints.map((sprint) => sprint.counted)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    await call("PUT", "/settings", settings);
+  });
+
   it("applies a changed threshold without collecting again", async () => {
     const settings = await get<Settings>("/settings");
     await call("PUT", "/settings", {
@@ -445,8 +636,9 @@ describe("Dashboards, actions and AI", () => {
         placeholder: { username: "omar.dev", displayName: "Omar Rahman" },
       });
     }
-    // The one story and three Sub-tasks without an assignee, and Omar's two.
-    expect(atlas.unassigned).toBe(6);
+    // The one story and three Sub-tasks without an assignee, and Omar's two
+    // with the three Sub-tasks he holds.
+    expect(atlas.unassigned).toBe(9);
     // A Placeholder carries no work.
     expect(
       atlas.teams.flatMap((team) => team.members.map((m) => m.displayName))
