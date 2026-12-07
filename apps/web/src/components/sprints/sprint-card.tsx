@@ -196,7 +196,6 @@ export function UpcomingSprintCard({
           <IssueTable
             issues={sprint.issues}
             label={`Issues planned for ${sprint.name}`}
-            order="given"
             moveTargets={moveTargets}
           />
         </div>
@@ -241,7 +240,6 @@ export function BacklogCard({
           <IssueTable
             issues={issues}
             label={`Backlog of ${boardName}`}
-            order="given"
             moveTargets={moveTargets}
           />
         </div>
@@ -279,7 +277,12 @@ export function OpenIssuesCard({
             <Trouble issues={issues} />
           </CardContent>
           <div className="border-t">
-            <IssueTable issues={issues} label={`Open issues: ${title}`} />
+            {/* Read by latest change, not in an order of Jira's own. */}
+            <IssueTable
+              issues={issues}
+              label={`Open issues: ${title}`}
+              order="attention"
+            />
           </div>
         </>
       )}

@@ -25,6 +25,7 @@ import {
   SIM_ME_JIRA_REF,
   simJiraKey,
   simJiraPerson,
+  simRankOf,
   simSprintsOf,
   type SimJiraIssue,
   type SimPerson,
@@ -75,7 +76,7 @@ const findIssue = (key: string) => {
 /**
  * Just enough JQL for the queries teamwise sends. Real Jira parses JQL
  * properly; this recognises the handful of clauses in use and ignores the
- * rest (including ORDER BY).
+ * rest. ORDER BY is read by `inOrder`.
  */
 function matchesJql(issue: SimJiraIssue, jql: string): boolean {
   const text = jql.toLowerCase();
@@ -144,6 +145,35 @@ function rejectUnknownKeys(jql: string) {
       );
     }
   }
+}
+
+/**
+ * The issues in the order a query asks for. Real Jira orders by any field;
+ * this knows the board's ranking, which is what the Sprints screen stands
+ * in, and leaves the issues as they are written for any other order. Like
+ * real Jira it refuses a custom field it does not have.
+ */
+function inOrder(
+  issues: SimJiraIssue[],
+  jql: string,
+  /** The board endpoints rank what they list unless asked otherwise. */
+  rankedByDefault: boolean
+): SimJiraIssue[] {
+  const order = /\border\s+by\s+([^\s,]+)(?:\s+(asc|desc))?/i.exec(jql);
+  const field = order?.[1]?.toLowerCase();
+  const custom = /^cf\[(\d+)\]$/.exec(field ?? "")?.[1];
+  const named = custom
+    ? SIM_JIRA.fields.find((one) => one.id === `customfield_${custom}`)
+    : SIM_JIRA.fields.find((one) => one.name.toLowerCase() === field);
+  if (custom && !named) {
+    throw badRequest(
+      `Field 'cf[${custom}]' does not exist or you do not have permission to view it.`
+    );
+  }
+  const ranked = order ? named?.name === "Rank" : rankedByDefault;
+  if (!ranked) return issues;
+  const sign = order?.[2]?.toLowerCase() === "desc" ? -1 : 1;
+  return [...issues].sort((a, b) => sign * (simRankOf(a) - simRankOf(b)));
 }
 
 const QA_FIELD = "customfield_10300";
@@ -254,10 +284,15 @@ function searchResult(
   startAt: string | undefined,
   maxResults: string | undefined,
   expand: string | undefined,
-  within: SimJiraIssue[] = SIM_JIRA.issues
+  /** Given by a board endpoint: the issues of that board. */
+  within?: SimJiraIssue[]
 ) {
   rejectUnknownKeys(jql);
-  const matches = within.filter((issue) => matchesJql(issue, jql));
+  const matches = inOrder(
+    (within ?? SIM_JIRA.issues).filter((issue) => matchesJql(issue, jql)),
+    jql,
+    within !== undefined
+  );
   const start = toInt(startAt, 0);
   const size = toInt(maxResults, 50);
   return {

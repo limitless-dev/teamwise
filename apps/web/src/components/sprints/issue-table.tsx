@@ -63,13 +63,13 @@ import {
   UnassignedMarker,
 } from "./issue-markers";
 import {
+  byAttention,
   formatPoints,
   isOpen,
   isOverdue,
   issueLine,
   jiraListUrl,
   nestIssues,
-  sortIssues,
   type IssueFamily,
   type MoveTarget,
 } from "./sprint-helpers";
@@ -314,15 +314,17 @@ function familySummary({ issue, subtasks }: IssueFamily): string {
 export function IssueTable({
   issues,
   label,
-  order = "attention",
+  order = "given",
   moveTargets = [],
 }: {
   issues: Array<SprintIssue>;
   /** Names the table for screen readers, e.g. "Issues in Atlas Sprint 42". */
   label: string;
   /**
-   * "attention" puts open work that needs the lead first. "given" keeps the
-   * order the issues came in, which for a Backlog is its ranking.
+   * How the rows stand until the lead sorts by a column. "given" keeps the
+   * order the issues came in, which for a sprint and for a Backlog is the
+   * order Jira shows them in. "attention" puts open work that needs the lead
+   * first.
    */
   order?: "attention" | "given";
   /** Where these issues can be moved to. None: they cannot be moved. */
@@ -331,15 +333,7 @@ export function IssueTable({
   const { qaField } = useSprintsJira();
   const families = useMemo(() => {
     const nested = nestIssues(issues);
-    if (order === "given") return nested;
-    const rank = new Map(
-      sortIssues(nested.map((family) => family.issue)).map(
-        (issue, index) => [issue.key, index] as const
-      )
-    );
-    return [...nested].sort(
-      (a, b) => rank.get(a.issue.key)! - rank.get(b.issue.key)!
-    );
+    return order === "given" ? nested : byAttention(nested);
   }, [issues, order]);
 
   const filters = useFilters(families, FACETS);

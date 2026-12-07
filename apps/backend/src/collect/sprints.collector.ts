@@ -21,6 +21,7 @@ import { PARALLEL, type Collected, type Collector } from "./collector";
 import { mapLimit, ProblemLog, toIso } from "./helpers";
 import { IssueLookupService, statusCategoryOf } from "./issue-lookup.service";
 import {
+  inBoardOrder,
   JiraFields,
   NO_CUSTOM_FIELDS,
   type JiraCustomFields as CustomFields,
@@ -408,7 +409,8 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
       const subject = `Sprint ${sprint.name}`;
       const found = await log.attempt("jira", subject, () =>
         this.jira.searchAllIssues({
-          jql: `sprint = ${sprint.id}`,
+          // As the board ranks them: the order Jira shows the sprint in.
+          jql: inBoardOrder(`sprint = ${sprint.id}`, fields),
           fields: this.fieldList(fields),
           // The history is what "stalled" is read from: only running work.
           withChangelog: active,
@@ -504,7 +506,7 @@ export class SprintsCollector implements Collector<SprintsSnapshot> {
       const keys = missing.slice(start, start + KEYS_PER_SEARCH);
       const found = await log.attempt("jira", `Sub-tasks in ${subject}`, () =>
         this.jira.searchAllIssues({
-          jql: `key in (${keys.join(", ")})`,
+          jql: inBoardOrder(`key in (${keys.join(", ")})`, fields),
           fields: this.fieldList(fields),
           withChangelog,
           limit: keys.length,

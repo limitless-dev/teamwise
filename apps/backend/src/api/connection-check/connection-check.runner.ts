@@ -10,7 +10,7 @@ import {
 } from "@teamwise/contracts";
 
 import { toIso } from "../../collect/helpers";
-import { pickCustomFields } from "../../collect/jira-fields";
+import { inBoardOrder, pickCustomFields } from "../../collect/jira-fields";
 import {
   readSquashedMerges,
   withoutSquashed,
@@ -792,13 +792,27 @@ export class ConnectionCheckRunner {
                 from: sprints,
               };
             }
+            // Asked for as the collector asks: in the board's own order.
+            const fields = pickCustomFields(
+              (await jira.listFields()).data,
+              this.deps.jiraQaField ?? null
+            );
             const issues = await jira.searchIssues({
-              jql: `sprint = ${active.id}`,
+              jql: inBoardOrder(`sprint = ${active.id}`, fields),
               maxResults: 1,
               withChangelog: true,
             });
+            const summary = `${active.name} holds ${plural(issues.data.total, "issue")}, readable with their change history`;
+            if (!fields.rank) {
+              return {
+                status: "warn",
+                summary: `${summary}. Jira lists no Rank field to order them by.`,
+                hint: "A sprint's issues will stand in whatever order Jira answers in, which may not be the order Jira's own board shows. Tell teamwise's developer what GET /rest/api/2/field lists for the field your boards rank by.",
+                from: issues,
+              };
+            }
             return {
-              summary: `${active.name} holds ${plural(issues.data.total, "issue")}, readable with their change history.`,
+              summary: `${summary} and in the board's own order (${fields.rank}).`,
               from: issues,
             };
           }

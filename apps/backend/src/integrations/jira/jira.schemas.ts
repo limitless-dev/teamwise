@@ -257,9 +257,16 @@ export const jiraFieldListSchema = z.array(
     id: z.string(),
     name: z.string(),
     custom: z.boolean().nullish(),
-    /** What the field holds: "user", or "array" of `items` "user". */
+    /**
+     * What the field holds: "user", or "array" of `items` "user". `custom`
+     * names the kind of a custom field, which a rename leaves as it is.
+     */
     schema: z
-      .object({ type: z.string().nullish(), items: z.string().nullish() })
+      .object({
+        type: z.string().nullish(),
+        items: z.string().nullish(),
+        custom: z.string().nullish(),
+      })
       .nullish(),
   })
 );

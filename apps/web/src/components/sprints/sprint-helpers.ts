@@ -19,7 +19,7 @@ function rank(issue: SprintIssue): number {
 }
 
 /** Open work first, so what needs the lead is at the top. */
-export function sortIssues(issues: Array<SprintIssue>): Array<SprintIssue> {
+function sortIssues(issues: Array<SprintIssue>): Array<SprintIssue> {
   return [...issues].sort(
     (a, b) =>
       rank(a) - rank(b) ||
@@ -34,8 +34,9 @@ export interface IssueFamily {
 }
 
 /**
- * Puts each Sub-task under its parent, in the order the issues came. A
- * Sub-task whose parent is not in the list stands as a row of its own.
+ * Puts each Sub-task under its parent. Parents and the Sub-tasks under one
+ * both keep the order the issues came in, which is Jira's. A Sub-task whose
+ * parent is not in the list stands as a row of its own.
  */
 export function nestIssues(issues: Array<SprintIssue>): Array<IssueFamily> {
   const keys = new Set(issues.map((issue) => issue.key));
@@ -53,7 +54,19 @@ export function nestIssues(issues: Array<SprintIssue>): Array<IssueFamily> {
   }
   return families.map(({ issue }) => ({
     issue,
-    subtasks: sortIssues(under.get(issue.key) ?? []),
+    subtasks: under.get(issue.key) ?? [],
+  }));
+}
+
+/**
+ * Open work that needs the lead first, in each family as well: for a list
+ * Jira has no order of its own for.
+ */
+export function byAttention(families: Array<IssueFamily>): Array<IssueFamily> {
+  const byKey = new Map(families.map((family) => [family.issue.key, family]));
+  return sortIssues(families.map((family) => family.issue)).map((issue) => ({
+    issue,
+    subtasks: sortIssues(byKey.get(issue.key)!.subtasks),
   }));
 }
 

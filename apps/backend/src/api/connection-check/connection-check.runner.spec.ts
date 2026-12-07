@@ -366,9 +366,12 @@ describe("ConnectionCheckRunner against the simulator", () => {
     );
 
     // A sprint's Sub-tasks come back with it: 7 issues and their 8 Sub-tasks.
-    expect(results.get("jira.source.js-2.work")!.summary).toContain(
-      "Atlas Sprint 42 holds 15 issues"
-    );
+    // They are asked for as the board ranks them, by the field of that kind.
+    expect(results.get("jira.source.js-2.work")).toMatchObject({
+      status: "pass",
+      summary:
+        "Atlas Sprint 42 holds 15 issues, readable with their change history and in the board's own order (cf[10005]).",
+    });
     // The past: the last closed sprint, with what was finished in it told
     // from what went on into the next one.
     expect(results.get("jira.source.js-2.past")).toMatchObject({

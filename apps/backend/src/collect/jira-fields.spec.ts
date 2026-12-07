@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JiraFieldList } from "../integrations/jira/jira.schemas";
-import { pickCustomFields } from "./jira-fields";
+import { inBoardOrder, pickCustomFields } from "./jira-fields";
 
 const user = { type: "user" };
 const field = (
@@ -91,5 +91,39 @@ describe("pickCustomFields", () => {
     );
 
     expect(qa?.many).toBe(true);
+  });
+
+  it("finds what boards rank by from its kind, whatever it is named", () => {
+    const { rank } = pickCustomFields(
+      [
+        field("customfield_10400", "Rank", { type: "string" }),
+        field("customfield_10005", "الترتيب", {
+          type: "any",
+          custom: "com.pyxis.greenhopper.jira:gh-lexo-rank",
+        }),
+      ],
+      null
+    );
+
+    expect(rank).toBe("cf[10005]");
+  });
+
+  it("takes a field named Rank on a Jira that does not describe its fields", () => {
+    const fields = [field("customfield_10005", "Rank")];
+
+    expect(pickCustomFields(fields, null).rank).toBe("cf[10005]");
+    expect(inBoardOrder("sprint = 42", pickCustomFields(fields, null))).toBe(
+      "sprint = 42 ORDER BY cf[10005] ASC"
+    );
+  });
+
+  it("asks for no order on a Jira without a Rank field", () => {
+    const found = pickCustomFields(
+      [field("customfield_10106", "Story Points", { type: "number" })],
+      null
+    );
+
+    expect(found.rank).toBeNull();
+    expect(inBoardOrder("sprint = 42", found)).toBe("sprint = 42");
   });
 });

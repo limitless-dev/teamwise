@@ -417,6 +417,16 @@ export const SIM_JIRA = {
   fields: [
     { id: "summary", name: "Summary", custom: false },
     { id: "status", name: "Status", custom: false },
+    // What boards rank by. Told by its kind, whatever it is named.
+    {
+      id: "customfield_10005",
+      name: "Rank",
+      custom: true,
+      schema: {
+        type: "any",
+        custom: "com.pyxis.greenhopper.jira:gh-lexo-rank",
+      },
+    },
     { id: "customfield_10104", name: "Sprint", custom: true },
     { id: "customfield_10106", name: "Story Points", custom: true },
     { id: "customfield_10200", name: "Flagged", custom: true },
@@ -831,6 +841,27 @@ function issue(
     fixVersion: options.fixVersion ?? null,
     due: options.due === undefined ? null : iso(options.due).slice(0, 10),
   };
+}
+
+/**
+ * What was dragged up the boards, the top first. Every other issue ranks
+ * after these in the order it was made, which here is the order the issues
+ * are written in. So a sprint's own order is neither by key nor by status.
+ */
+const SIM_JIRA_DRAGGED_UP = [
+  "ATLAS-147",
+  "ATLAS-156",
+  "ATLAS-143",
+  "ATLAS-162",
+  "ATLAS-179",
+];
+
+/** Where an issue stands in Jira's ranking: the lower, the higher on a board. */
+export function simRankOf(issue: SimJiraIssue): number {
+  const dragged = SIM_JIRA_DRAGGED_UP.indexOf(issue.key);
+  return dragged === -1
+    ? SIM_JIRA_DRAGGED_UP.length + SIM_JIRA.issues.indexOf(issue)
+    : dragged;
 }
 
 /**

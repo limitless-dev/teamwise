@@ -305,6 +305,22 @@ describe("Dashboards, actions and AI", () => {
     expect(sprint.issueTally).toEqual({ todo: 2, inProgress: 4, done: 1 });
     // Story points are found by the field's name, not a fixed field ID.
     expect(sprint.pointTally).toEqual({ todo: 7, inProgress: 21, done: 3 });
+    // They stand as the board ranks them, which is how Jira shows the
+    // sprint: neither by key nor by status.
+    expect(
+      sprint.issues.filter((i) => i.parentKey === null).map((i) => i.key)
+    ).toEqual([
+      "ATLAS-147",
+      "ATLAS-156",
+      "ATLAS-143",
+      "ATLAS-142",
+      "ATLAS-151",
+      "ATLAS-152",
+      "ATLAS-155",
+    ]);
+    expect(
+      sprint.issues.filter((i) => i.parentKey === "ATLAS-156").map((i) => i.key)
+    ).toEqual(["ATLAS-179", "ATLAS-177", "ATLAS-178"]);
 
     const issue = (key: string) => sprint.issues.find((i) => i.key === key)!;
     expect(issue("ATLAS-151")).toMatchObject({ blocked: true });
@@ -330,7 +346,8 @@ describe("Dashboards, actions and AI", () => {
       others.find((member) => member.displayName === "Lina Park")
     ).toMatchObject({
       openIssueKeys: ["ATLAS-173"],
-      qaIssueKeys: ["ATLAS-142", "ATLAS-143"],
+      // In the sprint's order, like everything read from it.
+      qaIssueKeys: ["ATLAS-143", "ATLAS-142"],
     });
     // One story and three Sub-tasks.
     expect(atlas.unassigned).toBe(4);
@@ -386,8 +403,8 @@ describe("Dashboards, actions and AI", () => {
     // The Backlog lists parents only; their Sub-tasks are asked for by key.
     expect(board.backlogTotal).toBe(4);
     expect(board.backlog.map((i) => [i.key, i.parentKey])).toEqual([
-      ["ATLAS-161", null],
       ["ATLAS-162", null],
+      ["ATLAS-161", null],
       ["ATLAS-163", null],
       ["ATLAS-160", null],
       ["ATLAS-176", "ATLAS-163"],

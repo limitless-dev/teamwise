@@ -14,13 +14,27 @@ export type JiraCustomFields = {
   flagged: string | null;
   /** `many`: the field holds a list of people rather than one. */
   qa: { id: string; name: string; many: boolean } | null;
+  /**
+   * What JQL orders by to list issues as a board ranks them, e.g.
+   * `cf[10005]`. Null on a Jira without such a field.
+   */
+  rank: string | null;
 };
 
 export const NO_CUSTOM_FIELDS: JiraCustomFields = {
   points: null,
   flagged: null,
   qa: null,
+  rank: null,
 };
+
+/**
+ * `jql` with its issues in the order a board ranks them, which is the order
+ * Jira's own sprint and Backlog show. Without a Rank field the order is
+ * whatever Jira answers in.
+ */
+export const inBoardOrder = (jql: string, fields: JiraCustomFields) =>
+  fields.rank ? `${jql} ORDER BY ${fields.rank} ASC` : jql;
 
 /**
  * Names a QA field goes by, the likeliest first. "Tester Assignee" is what
@@ -38,6 +52,19 @@ const QA_NAMES = [
 ];
 
 type Field = JiraFieldList[number];
+
+/**
+ * The field boards rank issues by: Jira Software's own, told by its kind
+ * whatever an admin named it, else a custom field named "Rank". JQL takes a
+ * custom field as `cf[<number>]`, which no translation of its name changes.
+ */
+function rankClause(custom: Field[]): string | null {
+  const field =
+    custom.find((one) => one.schema?.custom?.endsWith(":gh-lexo-rank")) ??
+    custom.find((one) => /^rank$/i.test(one.name));
+  const number = /^customfield_(\d+)$/.exec(field?.id ?? "")?.[1];
+  return number ? `cf[${number}]` : null;
+}
 
 const holdsPeople = (field: Field) =>
   // An older Jira may not describe its fields; the name then has to do.
@@ -78,6 +105,7 @@ export function pickCustomFields(
     qa: qa
       ? { id: qa.id, name: qa.name, many: qa.schema?.type === "array" }
       : null,
+    rank: rankClause(custom),
   };
 }
 
